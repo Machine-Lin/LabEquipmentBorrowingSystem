@@ -1,0 +1,551 @@
+package com.example.labequipmentborrowingsystem.borrow.service;
+
+import com.example.labequipmentborrowingsystem.ai.service.AiApprovalService;
+import com.example.labequipmentborrowingsystem.borrow.constant.ApplicationStatus;
+import com.example.labequipmentborrowingsystem.borrow.constant.RecordStatus;
+import com.example.labequipmentborrowingsystem.borrow.entity.BorrowApplication;
+import com.example.labequipmentborrowingsystem.borrow.entity.BorrowRecord;
+import com.example.labequipmentborrowingsystem.borrow.repository.BorrowApplicationRepository;
+import com.example.labequipmentborrowingsystem.borrow.repository.BorrowRecordRepository;
+import com.example.labequipmentborrowingsystem.common.constant.ConfigKeys;
+import com.example.labequipmentborrowingsystem.common.constant.MessageType;
+import com.example.labequipmentborrowingsystem.common.constant.OperationType;
+import com.example.labequipmentborrowingsystem.common.exception.BizException;
+import com.example.labequipmentborrowingsystem.common.model.PageResult;
+import com.example.labequipmentborrowingsystem.common.util.DateTimeUtil;
+import com.example.labequipmentborrowingsystem.common.util.IdempotencyGuard;
+import com.example.labequipmentborrowingsystem.common.util.ValueUtils;
+import com.example.labequipmentborrowingsystem.equipment.constant.EquipmentStatus;
+import com.example.labequipmentborrowingsystem.equipment.entity.Equipment;
+import com.example.labequipmentborrowingsystem.equipment.repository.EquipmentRepository;
+import com.example.labequipmentborrowingsystem.equipment.service.EquipmentStateService;
+import com.example.labequipmentborrowingsystem.system.service.MessageService;
+import com.example.labequipmentborrowingsystem.system.service.OperationLogService;
+import com.example.labequipmentborrowingsystem.system.service.SystemConfigService;
+import com.example.labequipmentborrowingsystem.user.entity.User;
+import com.example.labequipmentborrowingsystem.user.repository.UserRepository;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 借用申请服务（M04/M05）。
+ * 申请单状态机：DRAFT → PENDING → APPROVED / REJECTED / CANCELLED，全部由服务层触发事件流转。
+ * 审批通过时事务内锁定设备行校验库存，自动生成借用记录并刷新设备状态（状态机驱动，杜绝手工改状态）。
+ */
+@Service
+public class BorrowApplicationService {
+
+    private static final int PARAM_ERROR_CODE = 4000;
+    private static final int NOT_FOUND_CODE = 4040;
+    private static final int ILLEGAL_OP_CODE = 4090;
+    private static final int DEVICE_NOT_BORROWABLE = 4091;
+    private static final int QUANTITY_EXCEED = 4092;
+    private static final int DUPLICATE_SUBMIT = 4093;
+    private static final int BORROW_LIMIT = 4094;
+    private static final int APPLICATION_STATE_CONFLICT = 1202;
+    private static final int REJECT_REMARK_REQUIRED = 1203;
+    private static final DateTimeFormatter NO_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+
+    private final BorrowApplicationRepository applicationRepository;
+    private final BorrowRecordRepository recordRepository;
+    private final EquipmentRepository equipmentRepository;
+    private final EquipmentStateService stateService;
+    private final SystemConfigService configService;
+    private final MessageService messageService;
+    private final OperationLogService logService;
+    private final UserRepository userRepository;
+    private final AiApprovalService aiApprovalService;
+
+    public BorrowApplicationService(BorrowApplicationRepository applicationRepository,
+                                    BorrowRecordRepository recordRepository,
+                                    EquipmentRepository equipmentRepository,
+                                    EquipmentStateService stateService,
+                                    SystemConfigService configService,
+                                    MessageService messageService,
+                                    OperationLogService logService,
+                                    UserRepository userRepository,
+                                    AiApprovalService aiApprovalService) {
+        this.applicationRepository = applicationRepository;
+        this.recordRepository = recordRepository;
+        this.equipmentRepository = equipmentRepository;
+        this.stateService = stateService;
+        this.configService = configService;
+        this.messageService = messageService;
+        this.logService = logService;
+        this.userRepository = userRepository;
+        this.aiApprovalService = aiApprovalService;
+    }
+
+    /** POST /api/portal/applications —— 创建申请（草稿） */
+    @Transactional
+    public Map<String, Object> createApplication(Long userId, Map<String, Object> body, String idempotencyKey) {
+        String guardKey = idempotencyKey != null && !idempotencyKey.isBlank()
+                ? "apply:" + idempotencyKey : "apply:" + userId + ":" + LocalDateTime.now().format(NO_FORMATTER);
+        if (!IdempotencyGuard.tryAcquire(guardKey)) {
+            throw new BizException(DUPLICATE_SUBMIT, "重复提交，请勿重复操作");
+        }
+        try {
+            BorrowApplication application = buildApplication(userId, body);
+            application = applicationRepository.save(application);
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("id", application.getId());
+            data.put("applicationNo", application.getApplicationNo());
+            data.put("status", application.getStatus());
+            return data;
+        } finally {
+            IdempotencyGuard.release(guardKey);
+        }
+    }
+
+    /** PUT /api/portal/applications/{id} —— 编辑申请（仅 DRAFT / REJECTED 可编辑） */
+    @Transactional
+    public void editApplication(Long userId, Long id, Map<String, Object> body) {
+        BorrowApplication application = findOwnedOrThrow(userId, id);
+        if (!ApplicationStatus.DRAFT.equals(application.getStatus())
+                && !ApplicationStatus.REJECTED.equals(application.getStatus())) {
+            throw new BizException(ILLEGAL_OP_CODE, "仅草稿或已驳回状态可编辑");
+        }
+        applyBody(application, userId, body);
+        applicationRepository.save(application);
+    }
+
+    /** POST /api/portal/applications/{id}/submit —— 提交申请（DRAFT/REJECTED → PENDING） */
+    @Transactional
+    public Map<String, Object> submitApplication(Long userId, Long id) {
+        BorrowApplication application = findOwnedOrThrow(userId, id);
+        if (!ApplicationStatus.DRAFT.equals(application.getStatus())
+                && !ApplicationStatus.REJECTED.equals(application.getStatus())) {
+            throw new BizException(ILLEGAL_OP_CODE, "仅草稿或已驳回状态可提交");
+        }
+        application.setStatus(ApplicationStatus.PENDING);
+        applicationRepository.save(application);
+        notifyAdmins("新的借用申请待审批",
+                "用户提交了借用申请 " + application.getApplicationNo() + "，请及时审批。");
+        logService.record(userId, OperationType.SUBMIT, "BORROW_APPLICATION", application.getId(),
+                "提交申请：" + application.getApplicationNo());
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", application.getId());
+        data.put("status", application.getStatus());
+        return data;
+    }
+
+    /** POST /api/portal/applications/{id}/cancel —— 取消申请（仅 DRAFT 或 PENDING） */
+    @Transactional
+    public void cancelApplication(Long userId, Long id) {
+        BorrowApplication application = findOwnedOrThrow(userId, id);
+        if (!ApplicationStatus.DRAFT.equals(application.getStatus())
+                && !ApplicationStatus.PENDING.equals(application.getStatus())) {
+            throw new BizException(ILLEGAL_OP_CODE, "仅草稿或待审批状态可取消");
+        }
+        application.setStatus(ApplicationStatus.CANCELLED);
+        applicationRepository.save(application);
+        logService.record(userId, OperationType.CANCEL, "BORROW_APPLICATION", application.getId(),
+                "取消申请：" + application.getApplicationNo());
+    }
+
+    /** GET /api/portal/applications —— 我的申请列表 */
+    public PageResult<Map<String, Object>> pageMyApplications(Long userId, Map<String, Object> query) {
+        Integer page = ValueUtils.intOf(query, "page", 1);
+        Integer size = ValueUtils.intOf(query, "size", 10);
+        String status = ValueUtils.str(query, "status");
+
+        Specification<BorrowApplication> spec = (root, criteria, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("userId"), userId));
+            if (status != null && !status.isBlank()) {
+                predicates.add(cb.equal(root.get("status"), status));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+        return doPage(spec, page, size, "manage").toPageResult();
+    }
+
+    /** GET /api/admin/applications —— 审批列表（默认 pending） */
+    public PageResult<Map<String, Object>> pageApplications(Map<String, Object> query) {
+        Integer page = ValueUtils.intOf(query, "page", 1);
+        Integer size = ValueUtils.intOf(query, "size", 10);
+        String status = ValueUtils.str(query, "status", "pending");
+        String keyword = ValueUtils.str(query, "keyword");
+
+        String normalized = normalizeStatus(status);
+        Specification<BorrowApplication> spec = (root, criteria, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (normalized != null) {
+                predicates.add(cb.equal(root.get("status"), normalized));
+            }
+            if (keyword != null && !keyword.isBlank()) {
+                String like = "%" + keyword + "%";
+                predicates.add(cb.or(
+                        cb.like(root.get("applicationNo"), like),
+                        cb.like(root.get("purpose"), like)));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+        return doPage(spec, page, size, "admin").toPageResult();
+    }
+
+    /** GET /api/portal/applications/{id} —— 申请详情 */
+    public Map<String, Object> applicationDetail(Long userId, Long id) {
+        BorrowApplication application = findOwnedOrThrow(userId, id);
+        Map<String, Object> map = toDetailMap(application);
+        // 已通过时返回关联借用记录 ID
+        if (ApplicationStatus.APPROVED.equals(application.getStatus())) {
+            recordRepository.findByApplicationId(application.getId())
+                    .ifPresent(record -> map.put("borrowRecordId", record.getId()));
+        }
+        return map;
+    }
+
+    /** POST /api/admin/applications/{id}/approve —— 审批通过（事务内锁设备行校验库存） */
+    @Transactional
+    public Map<String, Object> approveApplication(Long approverId, Long id, Map<String, Object> body) {
+        BorrowApplication application = applicationRepository.findById(id)
+                .orElseThrow(() -> new BizException(NOT_FOUND_CODE, "申请不存在或已处理"));
+        if (!ApplicationStatus.PENDING.equals(application.getStatus())) {
+            throw new BizException(APPLICATION_STATE_CONFLICT, "仅待审批状态可审批");
+        }
+
+        // 悲观锁锁定设备行，防并发超卖
+        Equipment equipment = equipmentRepository.findWithLockById(application.getEquipmentId())
+                .orElseThrow(() -> new BizException(DEVICE_NOT_BORROWABLE, "设备当前不可借"));
+        checkBorrowable(equipment);
+        if (application.getBorrowQuantity() > stateService.availableQuantity(equipment)) {
+            throw new BizException(QUANTITY_EXCEED, "借用数量超过库存");
+        }
+
+        application.setStatus(ApplicationStatus.APPROVED);
+        application.setApproverId(approverId);
+        application.setApproveTime(LocalDateTime.now());
+        application.setApproveRemark(ValueUtils.str(body, "approveRemark"));
+        applicationRepository.save(application);
+
+        // 生成借用记录（借用中）
+        BorrowRecord record = new BorrowRecord();
+        record.setApplicationId(application.getId());
+        record.setUserId(application.getUserId());
+        record.setEquipmentId(application.getEquipmentId());
+        record.setBorrowQuantity(application.getBorrowQuantity());
+        record.setBorrowedTime(LocalDateTime.now());
+        record.setExpectReturnTime(application.getExpectEndTime());
+        record.setStatus(RecordStatus.BORROWING);
+        record.setIsOverdue(0);
+        record = recordRepository.save(record);
+
+        // 设备状态自动流转（在库 → 借出）
+        stateService.refreshStatus(equipment);
+
+        messageService.send(application.getUserId(), "审批结果通知",
+                "您的借用申请 " + application.getApplicationNo() + " 已审批通过，请注意按时归还。",
+                MessageType.APPROVE_RESULT);
+        logService.record(approverId, OperationType.APPROVE, "BORROW_APPLICATION", application.getId(),
+                "审批通过：" + application.getApplicationNo());
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("borrowRecordId", record.getId());
+        return data;
+    }
+
+    /** POST /api/admin/applications/{id}/reject —— 审批驳回（approveRemark 必填） */
+    @Transactional
+    public void rejectApplication(Long approverId, Long id, Map<String, Object> body) {
+        BorrowApplication application = applicationRepository.findById(id)
+                .orElseThrow(() -> new BizException(APPLICATION_STATE_CONFLICT, "申请不存在或已处理"));
+        if (!ApplicationStatus.PENDING.equals(application.getStatus())) {
+            throw new BizException(APPLICATION_STATE_CONFLICT, "仅待审批状态可审批");
+        }
+        String remark = ValueUtils.str(body, "approveRemark");
+        if (remark == null || remark.isBlank()) {
+            throw new BizException(REJECT_REMARK_REQUIRED, "驳回必须填写原因");
+        }
+        application.setStatus(ApplicationStatus.REJECTED);
+        application.setApproverId(approverId);
+        application.setApproveTime(LocalDateTime.now());
+        application.setApproveRemark(remark);
+        applicationRepository.save(application);
+
+        messageService.send(application.getUserId(), "审批结果通知",
+                "您的借用申请 " + application.getApplicationNo() + " 已被驳回：" + remark,
+                MessageType.APPROVE_RESULT);
+        logService.record(approverId, OperationType.REJECT, "BORROW_APPLICATION", application.getId(),
+                "审批驳回：" + application.getApplicationNo());
+    }
+
+    /** POST /api/admin/applications/{id}/ai-suggestion —— 生成 AI 智能审批建议（并持久化到 summary） */
+    public Map<String, Object> generateApprovalSuggestion(Long id) {
+        if (!aiApprovalService.isEnabled()) {
+            throw new BizException(ILLEGAL_OP_CODE, "AI 智能审批建议未启用，请先在系统配置中开启");
+        }
+        BorrowApplication application = applicationRepository.findById(id)
+                .orElseThrow(() -> new BizException(NOT_FOUND_CODE, "申请不存在或已处理"));
+        if (!ApplicationStatus.PENDING.equals(application.getStatus())) {
+            throw new BizException(APPLICATION_STATE_CONFLICT, "仅待审批状态可生成建议");
+        }
+        String suggestion = aiApprovalService.generateSuggestion(buildAiContext(application));
+        application.setSummary(suggestion);
+        applicationRepository.save(application);
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("suggestion", suggestion);
+        return data;
+    }
+
+    /** POST /api/admin/applications/{id}/ai-opinion —— 基于已生成的 AI 审批建议生成可直接填写的审批意见 */
+    public Map<String, Object> generateApprovalOpinion(Long id) {
+        if (!aiApprovalService.isEnabled()) {
+            throw new BizException(ILLEGAL_OP_CODE, "AI 智能审批建议未启用，请先在系统配置中开启");
+        }
+        BorrowApplication application = applicationRepository.findById(id)
+                .orElseThrow(() -> new BizException(NOT_FOUND_CODE, "申请不存在或已处理"));
+        if (!ApplicationStatus.PENDING.equals(application.getStatus())) {
+            throw new BizException(APPLICATION_STATE_CONFLICT, "仅待审批状态可生成意见");
+        }
+        String suggestion = application.getSummary();
+        if (suggestion == null || suggestion.isBlank()) {
+            throw new BizException(PARAM_ERROR_CODE, "请先生成 AI 审批建议");
+        }
+        String opinion = aiApprovalService.generateOpinion(suggestion);
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("opinion", opinion);
+        return data;
+    }
+
+    /** 组装 AI 建议上下文：申请人信用/逾期、设备占用、申请内容 */
+    private Map<String, Object> buildAiContext(BorrowApplication application) {
+        User user = userRepository.findById(application.getUserId()).orElse(null);
+        Equipment equipment = equipmentRepository.findById(application.getEquipmentId()).orElse(null);
+
+        Map<String, Object> ctx = new LinkedHashMap<>();
+        ctx.put("applicationNo", application.getApplicationNo());
+        ctx.put("userName", user != null ? user.getRealName() : null);
+        ctx.put("creditScore", user != null ? user.getCreditScore() : 100);
+        ctx.put("overdueCount", recordRepository.countByUserIdAndIsOverdue(application.getUserId(), 1));
+        ctx.put("borrowCount", recordRepository.countByUserId(application.getUserId()));
+        ctx.put("equipmentName", equipment != null ? equipment.getName() : null);
+        ctx.put("equipmentStatus", equipment != null ? equipment.getStatus() : null);
+        ctx.put("availableQuantity", equipment != null ? stateService.availableQuantity(equipment) : 0);
+        ctx.put("borrowQuantity", application.getBorrowQuantity());
+        ctx.put("purpose", application.getPurpose());
+        ctx.put("expectStartTime", DateTimeUtil.format(application.getExpectStartTime()));
+        ctx.put("expectEndTime", DateTimeUtil.format(application.getExpectEndTime()));
+        return ctx;
+    }
+
+    // ==================== 内部方法 ====================
+
+    private BorrowApplication buildApplication(Long userId, Map<String, Object> body) {
+        BorrowApplication application = new BorrowApplication();
+        application.setUserId(userId);
+        application.setPurpose("");
+        // 先构造再填充，校验通过后生成申请单号
+        applyBody(application, userId, body);
+        application.setApplicationNo(generateApplicationNo());
+        application.setStatus(ApplicationStatus.DRAFT);
+        return application;
+    }
+
+    private void applyBody(BorrowApplication application, Long userId, Map<String, Object> body) {
+        Long equipmentId = ValueUtils.longOf(body, "equipmentId");
+        Integer borrowQuantity = ValueUtils.intOf(body, "borrowQuantity", null);
+        String start = ValueUtils.str(body, "expectStartTime");
+        String end = ValueUtils.str(body, "expectEndTime");
+        String purpose = ValueUtils.str(body, "purpose");
+        if (equipmentId == null || borrowQuantity == null
+                || start == null || end == null || purpose == null || purpose.isBlank()) {
+            throw new BizException(PARAM_ERROR_CODE, "设备、数量、时间、用途不能为空");
+        }
+        LocalDateTime startTime = DateTimeUtil.parseDateTime(start);
+        LocalDateTime endTime = DateTimeUtil.parseDateTime(end);
+        if (startTime == null || endTime == null) {
+            throw new BizException(PARAM_ERROR_CODE, "时间格式错误，应为 yyyy-MM-dd HH:mm:ss");
+        }
+        if (endTime.isBefore(startTime) || endTime.isEqual(startTime)) {
+            throw new BizException(4005, "结束时间必须晚于开始时间");
+        }
+        if (borrowQuantity <= 0) {
+            throw new BizException(PARAM_ERROR_CODE, "借用数量必须大于 0");
+        }
+
+        Equipment equipment = equipmentRepository.findById(equipmentId)
+                .filter(e -> e.getDeleted() == null || e.getDeleted() == 0)
+                .orElseThrow(() -> new BizException(DEVICE_NOT_BORROWABLE, "设备当前不可借"));
+        checkBorrowable(equipment);
+        if (borrowQuantity > stateService.availableQuantity(equipment)) {
+            throw new BizException(QUANTITY_EXCEED, "借用数量超过库存");
+        }
+        checkBorrowLimit(userId, endTime, startTime);
+
+        application.setEquipmentId(equipmentId);
+        application.setBorrowQuantity(borrowQuantity);
+        application.setExpectStartTime(startTime);
+        application.setExpectEndTime(endTime);
+        application.setPurpose(purpose);
+    }
+
+    /** 设备可借校验：非维修/维护/报废，且可借数量 > 0（借出/归还待验核状态下有余量也可借） */
+    private void checkBorrowable(Equipment equipment) {
+        String stored = equipment.getStatus();
+        if (EquipmentStatus.REPAIRING.equals(stored)
+                || EquipmentStatus.MAINTENANCE.equals(stored)
+                || EquipmentStatus.SCRAPPED.equals(stored)) {
+            throw new BizException(DEVICE_NOT_BORROWABLE, "设备当前不可借");
+        }
+        if (stateService.availableQuantity(equipment) <= 0) {
+            throw new BizException(DEVICE_NOT_BORROWABLE, "设备当前不可借");
+        }
+    }
+
+    /** 借用限制：同时借用数量上限（max_borrow_count）与单次时限（max_borrow_days） */
+    private void checkBorrowLimit(Long userId, LocalDateTime endTime, LocalDateTime startTime) {
+        int maxCount = configService.getInt(ConfigKeys.MAX_BORROW_COUNT, 5);
+        long activeBorrowing = recordRepository.findByUserIdAndStatusIn(
+                        userId, List.of(RecordStatus.BORROWING, RecordStatus.RETURN_VERIFY_PENDING))
+                .stream().filter(r -> r.getBorrowQuantity() != null).count();
+        // 在借数量（借用中/归还待验核）与待审批申请数量合计，判定是否超出上限
+        long pendingCount = applicationRepository.findAll(
+                        (Specification<BorrowApplication>) (root, criteria, cb) -> cb.and(
+                                cb.equal(root.get("userId"), userId),
+                                cb.equal(root.get("status"), ApplicationStatus.PENDING)))
+                .size();
+        if (activeBorrowing + pendingCount >= maxCount) {
+            throw new BizException(BORROW_LIMIT, "超出同时借用数量上限");
+        }
+        int maxDays = configService.getInt(ConfigKeys.MAX_BORROW_DAYS, 30);
+        long days = java.time.temporal.ChronoUnit.DAYS.between(
+                startTime.toLocalDate(), endTime.toLocalDate());
+        if (days > maxDays) {
+            throw new BizException(BORROW_LIMIT, "单次借用时长超出上限");
+        }
+    }
+
+    private String generateApplicationNo() {
+        LocalDate today = LocalDate.now();
+        String prefix = "AP" + today.format(DateTimeFormatter.ofPattern("yyyyMMdd"));
+        long count = applicationRepository.countByApplicationNoStartingWith(prefix);
+        return prefix + String.format("%03d", count + 1);
+    }
+
+    private String normalizeStatus(String status) {
+        if (status == null || status.isBlank() || "pending".equalsIgnoreCase(status)) {
+            return ApplicationStatus.PENDING;
+        }
+        if ("approved".equalsIgnoreCase(status)) {
+            return ApplicationStatus.APPROVED;
+        }
+        if ("rejected".equalsIgnoreCase(status)) {
+            return ApplicationStatus.REJECTED;
+        }
+        if ("cancelled".equalsIgnoreCase(status) || "canceled".equalsIgnoreCase(status)) {
+            return ApplicationStatus.CANCELLED;
+        }
+        if ("draft".equalsIgnoreCase(status)) {
+            return ApplicationStatus.DRAFT;
+        }
+        return null;
+    }
+
+    private PaginationResult doPage(Specification<BorrowApplication> spec, int page, int size, String view) {
+        PageRequest pageable = PageRequest.of(Math.max(0, page - 1), size, Sort.by(Sort.Direction.DESC, "createTime"));
+        Page<BorrowApplication> result = applicationRepository.findAll(spec, pageable);
+        List<Map<String, Object>> list = result.getContent().stream()
+                .map(app -> "admin".equals(view) ? toAdminMap(app) : toListMap(app))
+                .toList();
+        return new PaginationResult(list, result.getTotalElements(), page, size);
+    }
+
+    private BorrowApplication findOwnedOrThrow(Long userId, Long id) {
+        BorrowApplication application = applicationRepository.findById(id)
+                .orElseThrow(() -> new BizException(NOT_FOUND_CODE, "申请不存在或已处理"));
+        if (!application.getUserId().equals(userId)) {
+            throw new BizException(NOT_FOUND_CODE, "申请不存在或已处理");
+        }
+        return application;
+    }
+
+    private void notifyAdmins(String title, String content) {
+        userRepository.findByDeletedAndRoles_RoleCode(0, "ADMIN")
+                .forEach(admin -> messageService.send(admin.getId(), title, content, MessageType.REMIND));
+    }
+
+    private Map<String, Object> toListMap(BorrowApplication application) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("id", application.getId());
+        map.put("applicationNo", application.getApplicationNo());
+        map.put("equipmentId", application.getEquipmentId());
+        map.put("equipmentName", equipmentRepository.findById(application.getEquipmentId())
+                .map(Equipment::getName).orElse(null));
+        map.put("borrowQuantity", application.getBorrowQuantity());
+        map.put("expectStartTime", DateTimeUtil.format(application.getExpectStartTime()));
+        map.put("expectEndTime", DateTimeUtil.format(application.getExpectEndTime()));
+        map.put("status", application.getStatus());
+        map.put("createTime", DateTimeUtil.format(application.getCreateTime()));
+        return map;
+    }
+
+    private Map<String, Object> toAdminMap(BorrowApplication application) {
+        Map<String, Object> map = toListMap(application);
+        map.put("userId", application.getUserId());
+        map.put("userName", userRepository.findById(application.getUserId())
+                .map(User::getRealName).orElse(null));
+        map.put("purpose", application.getPurpose());
+        map.put("approverId", application.getApproverId());
+        map.put("approveTime", DateTimeUtil.format(application.getApproveTime()));
+        map.put("approveRemark", application.getApproveRemark());
+        map.put("summary", application.getSummary());
+        return map;
+    }
+
+    private Map<String, Object> toDetailMap(BorrowApplication application) {
+        return toAdminMap(application);
+    }
+
+    /** 分页结果内部载体（避免直接依赖 PageResult 泛型推导歧义） */
+    public static class PaginationResult {
+        private final List<Map<String, Object>> list;
+        private final long total;
+        private final int page;
+        private final int size;
+
+        PaginationResult(List<Map<String, Object>> list, long total, int page, int size) {
+            this.list = list;
+            this.total = total;
+            this.page = page;
+            this.size = size;
+        }
+
+        public List<Map<String, Object>> getList() {
+            return list;
+        }
+
+        public long getTotal() {
+            return total;
+        }
+
+        public int getPage() {
+            return page;
+        }
+
+        public int getSize() {
+            return size;
+        }
+
+        public PageResult<Map<String, Object>> toPageResult() {
+            return PageResult.of(list, total, page, size);
+        }
+    }
+}

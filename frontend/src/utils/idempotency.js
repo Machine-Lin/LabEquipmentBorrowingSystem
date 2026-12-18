@@ -1,0 +1,13 @@
+/**
+ * 生成 UUID 幂等键（接口设计文档 1.1：写操作请求头携带 Idempotency-Key）
+ */
+export function genIdempotencyKey() {
+  if (crypto.randomUUID) {
+    return crypto.randomUUID()
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0
+    const v = c === 'x' ? r : (r & 0x3) | 0x8
+    return v.toString(16)
+  })
+}
