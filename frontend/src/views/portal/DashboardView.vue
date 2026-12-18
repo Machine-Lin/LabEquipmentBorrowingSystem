@@ -59,7 +59,7 @@
             <el-button @click="$router.push('/portal/equipment')">去借设备</el-button>
           </el-empty>
           <div v-for="item in myReminders" :key="item.borrowRecordId" class="reminder-item">
-            <el-icon :color="item.overdue ? '#f56c6c' : '#e6a23c'">
+            <el-icon :color="item.overdue ? '#d83b4b' : '#a66c20'">
               <Warning />
             </el-icon>
             <div class="reminder-info">
@@ -133,9 +133,9 @@ onMounted(async () => {
 <style scoped>
 .welcome-card {
   margin-bottom: 16px;
-  background: linear-gradient(135deg, #409eff 0%, #66b1ff 100%);
-  color: #fff;
-  border: none;
+  background: #ffffff;
+  border: 1px solid #e5e9e7;
+  border-radius: 8px;
 }
 
 .welcome-content {
@@ -143,12 +143,14 @@ onMounted(async () => {
 }
 
 .welcome-content h2 {
-  font-size: 24px;
+  font-size: 22px;
+  font-weight: 600;
+  color: #202321;
   margin-bottom: 12px;
 }
 
 .welcome-content p {
-  color: rgba(255, 255, 255, 0.9);
+  color: #737a76;
   margin-bottom: 20px;
 }
 
@@ -167,7 +169,7 @@ onMounted(async () => {
   align-items: center;
   gap: 10px;
   padding: 12px 0;
-  border-bottom: 1px solid #f0f2f5;
+  border-bottom: 1px solid #e5e9e7;
 }
 
 .reminder-item:last-child {
@@ -181,13 +183,13 @@ onMounted(async () => {
 
 .reminder-name {
   font-size: 14px;
-  color: #303133;
+  color: #202321;
   font-weight: 500;
 }
 
 .reminder-time {
   font-size: 12px;
-  color: #909399;
+  color: #737a76;
   margin-top: 4px;
 }
 </style>

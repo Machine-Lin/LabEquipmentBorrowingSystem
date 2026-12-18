@@ -16,9 +16,10 @@ html,
 body,
 #app {
   height: 100%;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
-    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
-  background-color: #f5f7fa;
+  font-family: 'Inter', 'SF Pro', 'Noto Sans SC', 'PingFang SC', -apple-system,
+    BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  background-color: #f4f6f5;
+  color: #202321;
 }
 
 ::-webkit-scrollbar {
@@ -26,7 +27,7 @@ body,
   height: 6px;
 }
 ::-webkit-scrollbar-thumb {
-  background: #c0c4cc;
+  background: #c9cfcb;
   border-radius: 3px;
 }
 </style>

@@ -2,7 +2,7 @@
   <div class="login-page">
     <div class="login-card">
       <div class="login-header">
-        <el-icon :size="36" color="#409eff"><School /></el-icon>
+        <el-icon :size="36" color="#d83b4b"><School /></el-icon>
         <h2>实验室设备借用管理系统</h2>
         <p>设备借用 · 审批 · 归还 · 统计分析一体化平台</p>
       </div>
@@ -93,15 +93,16 @@ async function handleLogin() {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #1f2d3d 0%, #34495e 50%, #3a5a80 100%);
+  background: #f4f6f5;
 }
 
 .login-card {
   width: 420px;
   background: #fff;
-  border-radius: 10px;
+  border: 1px solid #e5e9e7;
+  border-radius: 8px;
   padding: 40px;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 1px 2px rgba(20, 30, 25, 0.04);
 }
 
 .login-header {
@@ -111,12 +112,12 @@ async function handleLogin() {
 
 .login-header h2 {
   margin: 12px 0 6px;
-  color: #303133;
+  color: #202321;
   font-size: 20px;
 }
 
 .login-header p {
-  color: #909399;
+  color: #737a76;
   font-size: 13px;
 }
 
@@ -127,7 +128,7 @@ async function handleLogin() {
 .login-footer {
   text-align: center;
   margin-top: 10px;
-  color: #909399;
+  color: #737a76;
   font-size: 14px;
 }
 </style>

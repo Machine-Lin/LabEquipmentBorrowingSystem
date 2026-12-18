@@ -2,7 +2,7 @@
   <el-container class="portal-layout">
     <el-header class="portal-header">
       <div class="portal-header-left" @click="$router.push('/portal/dashboard')">
-        <el-icon :size="26" color="#409eff"><School /></el-icon>
+        <el-icon :size="26" color="#d83b4b"><School /></el-icon>
         <span class="portal-title">实验室设备借用系统</span>
       </div>
       <div class="portal-header-right">
@@ -26,7 +26,7 @@
         </el-menu>
         <el-dropdown @command="handleCommand">
           <span class="user-trigger">
-            <el-avatar :size="30" style="background:#409eff">
+            <el-avatar :size="30" style="background:#202321">
               {{ realName.charAt(0) }}
             </el-avatar>
             <span>{{ realName }}</span>
@@ -102,7 +102,7 @@ function handleCommand(command) {
   align-items: center;
   justify-content: space-between;
   background: #fff;
-  border-bottom: 1px solid #e4e7ed;
+  border-bottom: 1px solid #e5e9e7;
   padding: 0 24px;
   height: 60px;
 }
@@ -118,7 +118,7 @@ function handleCommand(command) {
 .portal-title {
   font-size: 18px;
   font-weight: 600;
-  color: #303133;
+  color: #202321;
 }
 
 .portal-header-right {
@@ -132,12 +132,29 @@ function handleCommand(command) {
   border-bottom: none !important;
 }
 
+.portal-menu :deep(.el-menu-item) {
+  height: 60px;
+  line-height: 60px;
+  color: #737a76;
+  font-size: 14px;
+  border-bottom: 2px solid transparent;
+}
+
+.portal-menu :deep(.el-menu-item:hover) {
+  color: #202321;
+}
+
+.portal-menu :deep(.el-menu-item.is-active) {
+  color: #d83b4b;
+  border-bottom-color: #d83b4b;
+}
+
 .user-trigger {
   display: flex;
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  color: #303133;
+  color: #202321;
   font-size: 14px;
 }
 
@@ -149,6 +166,6 @@ function handleCommand(command) {
 
 .portal-main {
   padding: 24px;
-  background: #f5f7fa;
+  background: #f4f6f5;
 }
 </style>

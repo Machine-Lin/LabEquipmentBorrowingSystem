@@ -4,7 +4,7 @@
     <el-row :gutter="16" class="todo-row">
       <el-col :span="8">
         <div class="todo-card" @click="$router.push('/admin/applications')">
-          <el-icon :size="40" color="#e6a23c"><DocumentChecked /></el-icon>
+          <el-icon :size="40" color="#a66c20"><DocumentChecked /></el-icon>
           <div>
             <div class="todo-num">{{ todo.pendingApproval ?? '-' }}</div>
             <div class="todo-label">待审批申请</div>
@@ -13,7 +13,7 @@
       </el-col>
       <el-col :span="8">
         <div class="todo-card" @click="$router.push('/admin/records')">
-          <el-icon :size="40" color="#409eff"><RefreshLeft /></el-icon>
+          <el-icon :size="40" color="#737a76"><RefreshLeft /></el-icon>
           <div>
             <div class="todo-num">{{ todo.pendingVerify ?? '-' }}</div>
             <div class="todo-label">待验核归还</div>
@@ -22,7 +22,7 @@
       </el-col>
       <el-col :span="8">
         <div class="todo-card" @click="$router.push('/admin/overdue')">
-          <el-icon :size="40" color="#f56c6c"><AlarmClock /></el-icon>
+          <el-icon :size="40" color="#d83b4b"><AlarmClock /></el-icon>
           <div>
             <div class="todo-num">{{ todo.overdueCount ?? '-' }}</div>
             <div class="todo-label">逾期设备</div>
@@ -41,19 +41,19 @@
       </el-col>
       <el-col :span="6">
         <el-card shadow="never" class="stat-card">
-          <div class="stat-value" style="color: #409eff">{{ summary.inStock }}</div>
+          <div class="stat-value" style="color: #202321">{{ summary.inStock }}</div>
           <div class="stat-label">在库</div>
         </el-card>
       </el-col>
       <el-col :span="6">
         <el-card shadow="never" class="stat-card">
-          <div class="stat-value" style="color: #e6a23c">{{ summary.borrowed }}</div>
+          <div class="stat-value" style="color: #a66c20">{{ summary.borrowed }}</div>
           <div class="stat-label">借出中</div>
         </el-card>
       </el-col>
       <el-col :span="6">
         <el-card shadow="never" class="stat-card">
-          <div class="stat-value" style="color: #67c23a">{{ todayReturns }}</div>
+          <div class="stat-value" style="color: #397a55">{{ todayReturns }}</div>
           <div class="stat-label">今日归还</div>
         </el-card>
       </el-col>
@@ -122,8 +122,9 @@ function renderChart(data) {
     values.push(v)
   })
   chart.setOption({
+    color: ['#202321', '#737a76', '#a5aaa7', '#c9cfcb', '#d83b4b'],
     tooltip: { trigger: 'item' },
-    legend: { bottom: 0 },
+    legend: { bottom: 0, textStyle: { color: '#737a76' } },
     series: [
       {
         type: 'pie',
@@ -186,23 +187,23 @@ function resizeChart() {
   border-radius: 8px;
   padding: 20px 24px;
   cursor: pointer;
-  transition: transform 0.2s;
-  border: 1px solid #ebeef5;
+  border: 1px solid #e5e9e7;
+  box-shadow: 0 1px 2px rgba(20, 30, 25, 0.04);
 }
 
 .todo-card:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  border-color: #cdd2cd;
+  background: #fbfcfb;
 }
 
 .todo-num {
   font-size: 28px;
-  font-weight: 700;
-  color: #303133;
+  font-weight: 600;
+  color: #202321;
 }
 
 .todo-label {
-  color: #909399;
+  color: #737a76;
   font-size: 13px;
 }
 
@@ -211,14 +212,14 @@ function resizeChart() {
 }
 
 .stat-value {
-  font-size: 32px;
-  font-weight: 700;
-  color: #303133;
+  font-size: 28px;
+  font-weight: 600;
+  color: #202321;
 }
 
 .stat-label {
   margin-top: 6px;
-  color: #909399;
+  color: #737a76;
   font-size: 13px;
 }
 

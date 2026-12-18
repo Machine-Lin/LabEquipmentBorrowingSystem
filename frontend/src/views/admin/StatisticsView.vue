@@ -10,39 +10,39 @@
       </el-col>
       <el-col :span="6">
         <el-card shadow="never" class="stat-card">
-          <div class="stat-value" style="color: #67c23a">{{ summary.inStock ?? '-' }}</div>
+          <div class="stat-value" style="color: #397a55">{{ summary.inStock ?? '-' }}</div>
           <div class="stat-label">在库</div>
         </el-card>
       </el-col>
       <el-col :span="6">
         <el-card shadow="never" class="stat-card">
-          <div class="stat-value" style="color: #e6a23c">{{ summary.borrowed ?? '-' }}</div>
+          <div class="stat-value" style="color: #a66c20">{{ summary.borrowed ?? '-' }}</div>
           <div class="stat-label">借出中</div>
         </el-card>
       </el-col>
       <el-col :span="6">
         <el-card shadow="never" class="stat-card">
-          <div class="stat-value" style="color: #f56c6c">{{ summary.overdueCount ?? '-' }}</div>
+          <div class="stat-value" style="color: #d83b4b">{{ summary.overdueCount ?? '-' }}</div>
           <div class="stat-label">逾期单数</div>
         </el-card>
       </el-col>
     </el-row>
     <el-row :gutter="16" class="stat-row">
       <el-col :span="6">
-        <el-card shadow="never" class="stat-card" style="background: #fdf6ec">
-          <div class="stat-value" style="color: #e6a23c">{{ summary.pendingApproval ?? '-' }}</div>
+        <el-card shadow="never" class="stat-card" style="background: #f8efe0">
+          <div class="stat-value" style="color: #a66c20">{{ summary.pendingApproval ?? '-' }}</div>
           <div class="stat-label">待审批申请</div>
         </el-card>
       </el-col>
       <el-col :span="6">
-        <el-card shadow="never" class="stat-card" style="background: #ecf5ff">
-          <div class="stat-value" style="color: #409eff">{{ summary.pendingVerify ?? '-' }}</div>
+        <el-card shadow="never" class="stat-card" style="background: #f7f8f7">
+          <div class="stat-value" style="color: #737a76">{{ summary.pendingVerify ?? '-' }}</div>
           <div class="stat-label">待验核归还</div>
         </el-card>
       </el-col>
       <el-col :span="6">
         <el-card shadow="never" class="stat-card">
-          <div class="stat-value" style="color: #67c23a">{{ summary.todayReturns ?? '-' }}</div>
+          <div class="stat-value" style="color: #397a55">{{ summary.todayReturns ?? '-' }}</div>
           <div class="stat-label">今日归还</div>
         </el-card>
       </el-col>
@@ -185,7 +185,7 @@ async function loadUsage() {
           name: '使用率',
           type: 'bar',
           data: items.map((i) => i.usageRate),
-          itemStyle: { color: '#409eff', borderRadius: [0, 4, 4, 0] },
+          itemStyle: { color: '#202321', borderRadius: [0, 4, 4, 0] },
           label: { show: true, position: 'right', formatter: (p) => (p.value * 100).toFixed(0) + '%' }
         }
       ]
@@ -212,7 +212,7 @@ async function loadFrequency() {
           name: '借用次数',
           type: 'bar',
           data: items.map((i) => i.borrowCount),
-          itemStyle: { color: '#67c23a', borderRadius: [0, 4, 4, 0] }
+          itemStyle: { color: '#737a76', borderRadius: [0, 4, 4, 0] }
         }
       ]
     })
@@ -232,8 +232,9 @@ async function loadStatus() {
       values.push(v)
     })
     chart.setOption({
+      color: ['#202321', '#737a76', '#a5aaa7', '#c9cfcb', '#d83b4b'],
       tooltip: { trigger: 'item' },
-      legend: { bottom: 0 },
+      legend: { bottom: 0, textStyle: { color: '#737a76' } },
       series: [
         {
           type: 'pie',
@@ -266,8 +267,8 @@ async function loadOverdue() {
           type: 'line',
           smooth: true,
           data: trend.map((i) => i.count),
-          itemStyle: { color: '#f56c6c' },
-          areaStyle: { opacity: 0.15, color: '#f56c6c' }
+          itemStyle: { color: '#d83b4b' },
+          areaStyle: { opacity: 0.12, color: '#d83b4b' }
         }
       ]
     })
@@ -322,13 +323,13 @@ onUnmounted(() => {
   text-align: center;
 }
 .stat-value {
-  font-size: 30px;
-  font-weight: 700;
-  color: #303133;
+  font-size: 28px;
+  font-weight: 600;
+  color: #202321;
 }
 .stat-label {
   margin-top: 6px;
-  color: #909399;
+  color: #737a76;
   font-size: 13px;
 }
 .chart-row {

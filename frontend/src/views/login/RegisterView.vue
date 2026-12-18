@@ -2,7 +2,7 @@
   <div class="register-page">
     <div class="register-card">
       <div class="register-header">
-        <el-icon :size="32" color="#409eff"><School /></el-icon>
+        <el-icon :size="32" color="#d83b4b"><School /></el-icon>
         <h2>用户注册</h2>
       </div>
       <el-form ref="formRef" :model="form" :rules="rules" size="large" label-width="80px">
@@ -98,15 +98,16 @@ async function handleRegister() {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #1f2d3d 0%, #34495e 50%, #3a5a80 100%);
+  background: #f4f6f5;
 }
 
 .register-card {
   width: 480px;
   background: #fff;
-  border-radius: 10px;
+  border: 1px solid #e5e9e7;
+  border-radius: 8px;
   padding: 36px 40px;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 1px 2px rgba(20, 30, 25, 0.04);
 }
 
 .register-header {
@@ -116,7 +117,7 @@ async function handleRegister() {
 
 .register-header h2 {
   margin-top: 8px;
-  color: #303133;
+  color: #202321;
 }
 
 .register-btn {

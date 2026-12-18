@@ -160,7 +160,7 @@ async function save() {
 }
 .form-tip {
   font-size: 12px;
-  color: #909399;
+  color: #737a76;
   margin-top: 4px;
   width: 260px;
 }

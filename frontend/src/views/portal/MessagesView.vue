@@ -70,7 +70,7 @@
     <el-dialog v-model="detailVisible" title="消息详情" width="520px">
       <div v-if="detail">
         <h3 style="margin-bottom: 8px">{{ detail.title }}</h3>
-        <div style="color: #909399; font-size: 12px; margin-bottom: 16px">{{ detail.createTime }}</div>
+        <div style="color: #737a76; font-size: 12px; margin-bottom: 16px">{{ detail.createTime }}</div>
         <div style="white-space: pre-wrap; line-height: 1.8">{{ detail.content }}</div>
       </div>
       <template #footer>

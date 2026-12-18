@@ -19,7 +19,7 @@
         <el-table-column prop="expectReturnTime" label="应还时间" width="160" />
         <el-table-column label="逾期天数" width="100" align="center">
           <template #default="{ row }">
-            <span style="color: #f56c6c; font-weight: 600">{{ row.overdueDays }}</span>
+            <span style="color: #d83b4b; font-weight: 600">{{ row.overdueDays }}</span>
           </template>
         </el-table-column>
         <el-table-column label="催还次数" width="90" align="center">
@@ -174,7 +174,7 @@ async function handleRecall(row) {
 .section-title {
   font-size: 14px;
   font-weight: 600;
-  color: #303133;
+  color: #202321;
   margin-bottom: 16px;
 }
 </style>

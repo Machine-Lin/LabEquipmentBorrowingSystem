@@ -1,16 +1,16 @@
 <template>
   <el-container class="admin-layout">
-    <el-aside width="220px" class="admin-aside">
+    <el-aside width="224px" class="admin-aside">
       <div class="admin-logo" @click="$router.push('/admin/dashboard')">
-        <el-icon :size="24" color="#fff"><Monitor /></el-icon>
+        <el-icon :size="20" color="#d83b4b"><Monitor /></el-icon>
         <span>管理系统后台</span>
       </div>
       <el-menu
         router
         :default-active="$route.path"
-        background-color="#001529"
-        text-color="rgba(255,255,255,0.65)"
-        active-text-color="#fff"
+        background-color="#f0f2f1"
+        text-color="#737a76"
+        active-text-color="#d83b4b"
         class="admin-menu"
       >
         <el-menu-item index="/admin/dashboard">
@@ -47,6 +47,23 @@
           <el-icon><Tickets /></el-icon><span>操作日志</span>
         </el-menu-item>
       </el-menu>
+
+      <div class="aside-footer">
+        <el-dropdown @command="handleCommand">
+          <span class="user-trigger">
+            <el-avatar :size="30" class="user-avatar">
+              {{ realName.charAt(0) }}
+            </el-avatar>
+            <span class="user-name">{{ realName }}</span>
+            <el-icon><ArrowDown /></el-icon>
+          </span>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="logout">退出登录</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+      </div>
     </el-aside>
 
     <el-container>
@@ -58,21 +75,7 @@
           </el-breadcrumb>
         </div>
         <div class="admin-header-right">
-          <el-tag v-if="isAdmin" type="danger" size="small" effect="dark">管理员</el-tag>
-          <el-dropdown @command="handleCommand">
-            <span class="user-trigger">
-              <el-avatar :size="30" style="background:#409eff">
-                {{ realName.charAt(0) }}
-              </el-avatar>
-              <span>{{ realName }}</span>
-              <el-icon><ArrowDown /></el-icon>
-            </span>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item command="logout">退出登录</el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
+          <el-tag v-if="isAdmin" type="danger" size="small" effect="light">管理员</el-tag>
         </div>
       </el-header>
       <el-main class="admin-main">
@@ -110,33 +113,96 @@ function handleCommand(command) {
 }
 
 .admin-aside {
-  background: #001529;
+  background: #f0f2f1;
+  border-right: 1px solid #e5e9e7;
+  display: flex;
+  flex-direction: column;
   overflow-x: hidden;
 }
 
 .admin-logo {
   height: 60px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 10px;
-  color: #fff;
-  font-size: 16px;
+  padding: 0 20px;
+  color: #202321;
+  font-size: 15px;
   font-weight: 600;
   cursor: pointer;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid #e5e9e7;
 }
 
 .admin-menu {
+  flex: 1;
   border-right: none;
+  padding: 12px 8px;
+  overflow-y: auto;
+}
+
+.admin-menu :deep(.el-menu-item) {
+  height: 40px;
+  line-height: 40px;
+  margin-bottom: 2px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.admin-menu :deep(.el-menu-item:hover) {
+  background: #f7f8f7;
+}
+
+.admin-menu :deep(.el-menu-item.is-active) {
+  background: #ffffff;
+  color: #d83b4b;
+  font-weight: 500;
+}
+
+.admin-menu :deep(.el-menu-item.is-active) .el-icon {
+  color: #d83b4b;
+}
+
+.aside-footer {
+  flex-shrink: 0;
+  padding: 12px;
+  border-top: 1px solid #e5e9e7;
+}
+
+.user-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: #202321;
+  font-size: 13px;
+}
+
+.user-trigger:hover {
+  background: #f7f8f7;
+}
+
+.user-avatar {
+  background: #202321;
+  color: #fff;
+  font-size: 13px;
+}
+
+.user-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .admin-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #fff;
-  border-bottom: 1px solid #e4e7ed;
+  background: #ffffff;
+  border-bottom: 1px solid #e5e9e7;
   height: 60px;
   padding: 0 24px;
 }
@@ -147,17 +213,8 @@ function handleCommand(command) {
   gap: 12px;
 }
 
-.user-trigger {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  color: #303133;
-  font-size: 14px;
-}
-
 .admin-main {
-  background: #f5f7fa;
+  background: #f4f6f5;
   padding: 20px;
   overflow-y: auto;
 }

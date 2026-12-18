@@ -25,7 +25,7 @@
         </el-table-column>
         <el-table-column label="剩余/逾期天数" width="130" align="center">
           <template #default="{ row }">
-            <span :style="{ color: row.overdue ? '#f56c6c' : '#e6a23c', fontWeight: 600 }">
+            <span :style="{ color: row.overdue ? '#d83b4b' : '#a66c20', fontWeight: 600 }">
               {{ row.days }} 天
             </span>
           </template>
