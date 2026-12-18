@@ -98,7 +98,7 @@ import * as echarts from 'echarts'
 import { getDashboard } from '@/api/system'
 import { getEquipmentStatusStatistics } from '@/api/statistics'
 import { getEquipmentStatusBoard } from '@/api/equipment'
-import { EQUIPMENT_STATUS, OPERATION_TYPE } from '@/constants/status'
+import { EQUIPMENT_STATUS, OPERATION_TYPE, statusColor } from '@/constants/status'
 
 const todo = ref({})
 const summary = ref({})
@@ -114,15 +114,16 @@ function operationLabel(t) {
 function renderChart(data) {
   if (!statusChartRef.value) return
   chart = echarts.init(statusChartRef.value)
-  const labels = []
-  const values = []
+  const items = []
   Object.entries(data).forEach(([k, v]) => {
     if (k === 'total') return
-    labels.push((EQUIPMENT_STATUS[k] && EQUIPMENT_STATUS[k].label) || k)
-    values.push(v)
+    items.push({
+      name: (EQUIPMENT_STATUS[k] && EQUIPMENT_STATUS[k].label) || k,
+      value: v,
+      itemStyle: { color: statusColor(EQUIPMENT_STATUS, k) }
+    })
   })
   chart.setOption({
-    color: ['#202321', '#737a76', '#a5aaa7', '#c9cfcb', '#d83b4b'],
     tooltip: { trigger: 'item' },
     legend: { bottom: 0, textStyle: { color: '#737a76' } },
     series: [
@@ -134,7 +135,7 @@ function renderChart(data) {
         itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 2 },
         label: { show: false },
         emphasis: { label: { show: false } },
-        data: labels.map((name, i) => ({ name, value: values[i] }))
+        data: items
       }
     ]
   })

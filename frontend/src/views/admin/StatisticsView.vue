@@ -122,7 +122,7 @@ import {
   exportStatistics
 } from '@/api/statistics'
 import { getCategoryTree } from '@/api/equipment'
-import { EQUIPMENT_STATUS } from '@/constants/status'
+import { EQUIPMENT_STATUS, statusColor } from '@/constants/status'
 import { downloadBlob, cleanParams } from '@/utils'
 
 const summary = ref({})
@@ -223,16 +223,17 @@ async function loadStatus() {
   const chart = initChart(statusChartRef)
   try {
     const res = await getEquipmentStatusStatistics()
-    const data = res.data && res.data.board ? res.data.board : res.data
-    const labels = []
-    const values = []
-    Object.entries(data || {}).forEach(([k, v]) => {
+    const board = res.data && res.data.board ? res.data.board : res.data
+    const data = []
+    Object.entries(board || {}).forEach(([k, v]) => {
       if (k === 'total') return
-      labels.push((EQUIPMENT_STATUS[k] && EQUIPMENT_STATUS[k].label) || k)
-      values.push(v)
+      data.push({
+        name: (EQUIPMENT_STATUS[k] && EQUIPMENT_STATUS[k].label) || k,
+        value: v,
+        itemStyle: { color: statusColor(EQUIPMENT_STATUS, k) }
+      })
     })
     chart.setOption({
-      color: ['#202321', '#737a76', '#a5aaa7', '#c9cfcb', '#d83b4b'],
       tooltip: { trigger: 'item' },
       legend: { bottom: 0, textStyle: { color: '#737a76' } },
       series: [
@@ -244,7 +245,7 @@ async function loadStatus() {
           itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 2 },
           label: { show: false },
           emphasis: { label: { show: false } },
-          data: labels.map((name, i) => ({ name, value: values[i] }))
+          data
         }
       ]
     })

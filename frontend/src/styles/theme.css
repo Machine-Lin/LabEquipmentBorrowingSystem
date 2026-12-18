@@ -90,6 +90,7 @@
   /* ---- 圆角 ---- */
   --el-border-radius-base: 6px;
   --el-border-radius-small: 4px;
+  --el-card-border-radius: 8px;
 
   /* ---- 字体 ---- */
   --el-font-family: 'Inter', 'SF Pro', 'Noto Sans SC', 'PingFang SC',
@@ -234,10 +235,35 @@ body {
   color: #202321;
 }
 
+/* ---- 消息弹窗 / 通知 ---- */
+.el-message-box {
+  border-radius: 8px;
+}
+.el-notification {
+  border-radius: 8px;
+}
+.el-dropdown-menu,
+.el-select-dropdown,
+.el-popper {
+  border-radius: 6px;
+}
+
 /* ---- 描述列表 ---- */
+.el-descriptions {
+  border-radius: 8px;
+}
+.el-descriptions__body {
+  border-radius: 8px;
+  overflow: hidden;
+}
 .el-descriptions__label {
   color: #737a76;
   font-weight: 500;
+}
+
+/* ---- 提示条 ---- */
+.el-alert {
+  border-radius: 8px;
 }
 
 /* ---- 分页 ---- */

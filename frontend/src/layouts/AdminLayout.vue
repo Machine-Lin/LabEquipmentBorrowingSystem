@@ -55,7 +55,7 @@
               {{ realName.charAt(0) }}
             </el-avatar>
             <span class="user-name">{{ realName }}</span>
-            <el-icon><ArrowDown /></el-icon>
+
           </span>
           <template #dropdown>
             <el-dropdown-menu>
@@ -109,7 +109,8 @@ function handleCommand(command) {
 
 <style scoped>
 .admin-layout {
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
 }
 
 .admin-aside {
@@ -117,7 +118,7 @@ function handleCommand(command) {
   border-right: 1px solid #e5e9e7;
   display: flex;
   flex-direction: column;
-  overflow-x: hidden;
+  overflow: hidden;
 }
 
 .admin-logo {
@@ -136,6 +137,7 @@ function handleCommand(command) {
 
 .admin-menu {
   flex: 1;
+  min-height: 0;
   border-right: none;
   padding: 12px 8px;
   overflow-y: auto;
