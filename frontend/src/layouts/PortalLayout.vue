@@ -2,10 +2,10 @@
   <el-container class="portal-layout">
     <el-header class="portal-header">
       <div class="portal-header-left" @click="$router.push('/portal/dashboard')">
-        <el-icon :size="26" color="#d83b4b"><School /></el-icon>
+        <el-icon :size="26" color="#34775b"><School /></el-icon>
         <span class="portal-title">实验室设备借用系统</span>
       </div>
-      <div class="portal-header-right">
+      <div class="portal-menu-wrap" ref="menuWrapRef">
         <el-menu
           mode="horizontal"
           router
@@ -24,9 +24,12 @@
             </el-badge>
           </el-menu-item>
         </el-menu>
+        <span class="menu-glider" :style="gliderStyle"></span>
+      </div>
+      <div class="portal-header-right">
         <el-dropdown @command="handleCommand">
           <span class="user-trigger">
-            <el-avatar :size="30" style="background:#202321">
+            <el-avatar :size="30" style="background:#34775b">
               {{ realName.charAt(0) }}
             </el-avatar>
             <span>{{ realName }}</span>
@@ -49,17 +52,20 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { getUnreadCount } from '@/api/message'
 
 const router = useRouter()
+const route = useRoute()
 const userStore = useUserStore()
 const realName = userStore.realName
 const isAdmin = userStore.isAdmin
 const unreadCount = ref(0)
+const menuWrapRef = ref()
+const gliderStyle = ref({ opacity: 0, width: '0px' })
 
 async function loadUnreadCount() {
   try {
@@ -73,8 +79,34 @@ let timer
 onMounted(() => {
   loadUnreadCount()
   timer = setInterval(loadUnreadCount, 60000)
+  updateGlider()
+  window.addEventListener('resize', updateGlider)
 })
-onUnmounted(() => clearInterval(timer))
+onUnmounted(() => {
+  clearInterval(timer)
+  window.removeEventListener('resize', updateGlider)
+})
+
+watch(() => route.path, updateGlider)
+
+function updateGlider() {
+  nextTick(() => {
+    const wrap = menuWrapRef.value
+    if (!wrap) return
+    const active = wrap.querySelector('.el-menu-item.is-active')
+    if (!active) {
+      gliderStyle.value = { opacity: 0, width: '0px' }
+      return
+    }
+    const wrapRect = wrap.getBoundingClientRect()
+    const activeRect = active.getBoundingClientRect()
+    gliderStyle.value = {
+      width: `${activeRect.width}px`,
+      transform: `translateX(${activeRect.left - wrapRect.left}px) translateY(-50%)`,
+      opacity: 1
+    }
+  })
+}
 
 function handleCommand(command) {
   if (command === 'profile') {
@@ -101,8 +133,9 @@ function handleCommand(command) {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  position: relative;
   background: #fff;
-  border-bottom: 1px solid #e5e9e7;
+  border-bottom: 1px solid #e2e6e4;
   padding: 0 24px;
   height: 60px;
 }
@@ -118,7 +151,7 @@ function handleCommand(command) {
 .portal-title {
   font-size: 18px;
   font-weight: 600;
-  color: #202321;
+  color: #202522;
 }
 
 .portal-header-right {
@@ -128,25 +161,58 @@ function handleCommand(command) {
   min-width: 0;
 }
 
+.portal-menu-wrap {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
 .portal-menu {
   border-bottom: none !important;
+  background: transparent !important;
+  position: relative;
+  z-index: 1;
 }
 
 .portal-menu :deep(.el-menu-item) {
   height: 60px;
   line-height: 60px;
-  color: #737a76;
+  color: #777f7b;
   font-size: 14px;
-  border-bottom: 2px solid transparent;
+  border-bottom: none;
+  background: transparent;
+  transition: color 0.2s ease;
 }
 
 .portal-menu :deep(.el-menu-item:hover) {
-  color: #202321;
+  color: #202522;
+  background: transparent;
+}
+
+.portal-menu :deep(.el-menu-item:focus),
+.portal-menu :deep(.el-menu-item:focus-visible) {
+  background: transparent;
 }
 
 .portal-menu :deep(.el-menu-item.is-active) {
-  color: #d83b4b;
-  border-bottom-color: #d83b4b;
+  color: #34775b;
+  border-bottom: none;
+}
+
+.menu-glider {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(52, 119, 91, 0.16);
+  box-shadow: 0 0 14px rgba(52, 119, 91, 0.32);
+  transition:
+    width 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.3s ease;
+  pointer-events: none;
+  z-index: 0;
 }
 
 .user-trigger {
@@ -154,7 +220,7 @@ function handleCommand(command) {
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  color: #202321;
+  color: #202522;
   font-size: 14px;
 }
 
@@ -166,6 +232,6 @@ function handleCommand(command) {
 
 .portal-main {
   padding: 24px;
-  background: #f4f6f5;
+  background: #f6f7f6;
 }
 </style>

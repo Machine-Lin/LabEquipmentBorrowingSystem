@@ -10,13 +10,13 @@
       </el-col>
       <el-col :span="6">
         <el-card shadow="never" class="stat-card">
-          <div class="stat-value" style="color: #397a55">{{ summary.inStock ?? '-' }}</div>
+          <div class="stat-value" style="color: #34775b">{{ summary.inStock ?? '-' }}</div>
           <div class="stat-label">在库</div>
         </el-card>
       </el-col>
       <el-col :span="6">
         <el-card shadow="never" class="stat-card">
-          <div class="stat-value" style="color: #a66c20">{{ summary.borrowed ?? '-' }}</div>
+          <div class="stat-value" style="color: #95651d">{{ summary.borrowed ?? '-' }}</div>
           <div class="stat-label">借出中</div>
         </el-card>
       </el-col>
@@ -29,20 +29,20 @@
     </el-row>
     <el-row :gutter="16" class="stat-row">
       <el-col :span="6">
-        <el-card shadow="never" class="stat-card" style="background: #f8efe0">
-          <div class="stat-value" style="color: #a66c20">{{ summary.pendingApproval ?? '-' }}</div>
+        <el-card shadow="never" class="stat-card" style="background: #f7eddd">
+          <div class="stat-value" style="color: #95651d">{{ summary.pendingApproval ?? '-' }}</div>
           <div class="stat-label">待审批申请</div>
         </el-card>
       </el-col>
       <el-col :span="6">
-        <el-card shadow="never" class="stat-card" style="background: #f7f8f7">
-          <div class="stat-value" style="color: #737a76">{{ summary.pendingVerify ?? '-' }}</div>
+        <el-card shadow="never" class="stat-card" style="background: #f6f7f6">
+          <div class="stat-value" style="color: #777f7b">{{ summary.pendingVerify ?? '-' }}</div>
           <div class="stat-label">待验核归还</div>
         </el-card>
       </el-col>
       <el-col :span="6">
         <el-card shadow="never" class="stat-card">
-          <div class="stat-value" style="color: #397a55">{{ summary.todayReturns ?? '-' }}</div>
+          <div class="stat-value" style="color: #34775b">{{ summary.todayReturns ?? '-' }}</div>
           <div class="stat-label">今日归还</div>
         </el-card>
       </el-col>
@@ -185,7 +185,7 @@ async function loadUsage() {
           name: '使用率',
           type: 'bar',
           data: items.map((i) => i.usageRate),
-          itemStyle: { color: '#202321', borderRadius: [0, 4, 4, 0] },
+          itemStyle: { color: '#34775b', borderRadius: [0, 4, 4, 0] },
           label: { show: true, position: 'right', formatter: (p) => (p.value * 100).toFixed(0) + '%' }
         }
       ]
@@ -212,7 +212,7 @@ async function loadFrequency() {
           name: '借用次数',
           type: 'bar',
           data: items.map((i) => i.borrowCount),
-          itemStyle: { color: '#737a76', borderRadius: [0, 4, 4, 0] }
+          itemStyle: { color: '#777f7b', borderRadius: [0, 4, 4, 0] }
         }
       ]
     })
@@ -235,7 +235,7 @@ async function loadStatus() {
     })
     chart.setOption({
       tooltip: { trigger: 'item' },
-      legend: { bottom: 0, textStyle: { color: '#737a76' } },
+      legend: { bottom: 0, textStyle: { color: '#777f7b' } },
       series: [
         {
           type: 'pie',
@@ -325,12 +325,12 @@ onUnmounted(() => {
 }
 .stat-value {
   font-size: 28px;
-  font-weight: 600;
-  color: #202321;
+  font-weight: 700;
+  color: #202522;
 }
 .stat-label {
   margin-top: 6px;
-  color: #737a76;
+  color: #777f7b;
   font-size: 13px;
 }
 .chart-row {

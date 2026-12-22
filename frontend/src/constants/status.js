@@ -64,14 +64,14 @@ export function statusType(map, key) {
 
 // 状态语义色（对齐瑞士极简主题，保证图表圆环与图例颜色一致）
 export const STATUS_TYPE_COLOR = {
-  primary: '#202321',
-  success: '#397a55',
-  warning: '#a66c20',
+  primary: '#34775b',
+  success: '#34775b',
+  warning: '#95651d',
   danger: '#d83b4b',
-  info: '#737a76'
+  info: '#777f7b'
 }
 
 export function statusColor(map, key) {
   const item = map[key]
-  return (item && STATUS_TYPE_COLOR[item.type]) || '#737a76'
+  return (item && STATUS_TYPE_COLOR[item.type]) || '#777f7b'
 }

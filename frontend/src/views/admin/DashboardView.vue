@@ -4,7 +4,7 @@
     <el-row :gutter="16" class="todo-row">
       <el-col :span="8">
         <div class="todo-card" @click="$router.push('/admin/applications')">
-          <el-icon :size="40" color="#a66c20"><DocumentChecked /></el-icon>
+          <el-icon :size="40" color="#95651d"><DocumentChecked /></el-icon>
           <div>
             <div class="todo-num">{{ todo.pendingApproval ?? '-' }}</div>
             <div class="todo-label">待审批申请</div>
@@ -13,7 +13,7 @@
       </el-col>
       <el-col :span="8">
         <div class="todo-card" @click="$router.push('/admin/records')">
-          <el-icon :size="40" color="#737a76"><RefreshLeft /></el-icon>
+          <el-icon :size="40" color="#777f7b"><RefreshLeft /></el-icon>
           <div>
             <div class="todo-num">{{ todo.pendingVerify ?? '-' }}</div>
             <div class="todo-label">待验核归还</div>
@@ -41,19 +41,19 @@
       </el-col>
       <el-col :span="6">
         <el-card shadow="never" class="stat-card">
-          <div class="stat-value" style="color: #202321">{{ summary.inStock }}</div>
+          <div class="stat-value" style="color: #34775b">{{ summary.inStock }}</div>
           <div class="stat-label">在库</div>
         </el-card>
       </el-col>
       <el-col :span="6">
         <el-card shadow="never" class="stat-card">
-          <div class="stat-value" style="color: #a66c20">{{ summary.borrowed }}</div>
+          <div class="stat-value" style="color: #95651d">{{ summary.borrowed }}</div>
           <div class="stat-label">借出中</div>
         </el-card>
       </el-col>
       <el-col :span="6">
         <el-card shadow="never" class="stat-card">
-          <div class="stat-value" style="color: #397a55">{{ todayReturns }}</div>
+          <div class="stat-value" style="color: #34775b">{{ todayReturns }}</div>
           <div class="stat-label">今日归还</div>
         </el-card>
       </el-col>
@@ -125,7 +125,7 @@ function renderChart(data) {
   })
   chart.setOption({
     tooltip: { trigger: 'item' },
-    legend: { bottom: 0, textStyle: { color: '#737a76' } },
+    legend: { bottom: 0, textStyle: { color: '#777f7b' } },
     series: [
       {
         type: 'pie',
@@ -185,26 +185,25 @@ function resizeChart() {
   align-items: center;
   gap: 20px;
   background: #fff;
-  border-radius: 8px;
+  border-radius: 10px;
   padding: 20px 24px;
   cursor: pointer;
-  border: 1px solid #e5e9e7;
-  box-shadow: 0 1px 2px rgba(20, 30, 25, 0.04);
+  border: 1px solid #e2e6e4;
 }
 
 .todo-card:hover {
-  border-color: #cdd2cd;
+  border-color: #d5dad7;
   background: #fbfcfb;
 }
 
 .todo-num {
   font-size: 28px;
-  font-weight: 600;
-  color: #202321;
+  font-weight: 700;
+  color: #202522;
 }
 
 .todo-label {
-  color: #737a76;
+  color: #777f7b;
   font-size: 13px;
 }
 
@@ -214,13 +213,13 @@ function resizeChart() {
 
 .stat-value {
   font-size: 28px;
-  font-weight: 600;
-  color: #202321;
+  font-weight: 700;
+  color: #202522;
 }
 
 .stat-label {
   margin-top: 6px;
-  color: #737a76;
+  color: #777f7b;
   font-size: 13px;
 }
 

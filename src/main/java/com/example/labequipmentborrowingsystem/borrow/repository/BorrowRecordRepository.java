@@ -30,6 +30,8 @@ public interface BorrowRecordRepository extends JpaRepository<BorrowRecord, Long
 
     List<BorrowRecord> findByBorrowedTimeBetween(LocalDateTime start, LocalDateTime end);
 
+    List<BorrowRecord> findByUserIdOrderByBorrowedTimeAsc(Long userId);
+
     List<BorrowRecord> findByEquipmentIdAndBorrowedTimeBetween(Long equipmentId, LocalDateTime start, LocalDateTime end);
 
     long countByStatus(String status);

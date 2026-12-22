@@ -29,33 +29,35 @@
           </template>
         </el-table-column>
         <el-table-column prop="createTime" label="申请时间" width="160" />
-        <el-table-column label="操作" width="200" fixed="right">
+        <el-table-column label="操作" width="280" fixed="right">
           <template #default="{ row }">
-            <el-button size="small" @click="openDetail(row.id)">详情</el-button>
-            <el-button
-              v-if="row.status === 'DRAFT' || row.status === 'REJECTED'"
-              size="small"
-              type="primary"
-              @click="openEdit(row)"
-            >
-              修改
-            </el-button>
-            <el-button
-              v-if="row.status === 'DRAFT' || row.status === 'REJECTED'"
-              size="small"
-              type="success"
-              @click="handleSubmit(row)"
-            >
-              提交
-            </el-button>
-            <el-button
-              v-if="row.status === 'DRAFT' || row.status === 'PENDING'"
-              size="small"
-              type="warning"
-              @click="handleCancel(row)"
-            >
-              取消
-            </el-button>
+            <div class="ops-cell">
+              <el-button size="small" @click="openDetail(row.id)">详情</el-button>
+              <el-button
+                v-if="row.status === 'DRAFT' || row.status === 'REJECTED'"
+                size="small"
+                type="primary"
+                @click="openEdit(row)"
+              >
+                修改
+              </el-button>
+              <el-button
+                v-if="row.status === 'DRAFT' || row.status === 'REJECTED'"
+                size="small"
+                type="success"
+                @click="handleSubmit(row)"
+              >
+                提交
+              </el-button>
+              <el-button
+                v-if="row.status === 'DRAFT' || row.status === 'PENDING'"
+                size="small"
+                type="warning"
+                @click="handleCancel(row)"
+              >
+                取消
+              </el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -244,5 +246,16 @@ async function saveEdit() {
 .pagination {
   margin-top: 16px;
   justify-content: flex-end;
+}
+
+/* 操作列：按钮等距对齐，不折行错位 */
+.ops-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.ops-cell :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 </style>

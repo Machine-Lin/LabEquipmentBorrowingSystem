@@ -202,7 +202,7 @@ async function submitVerify() {
 }
 .form-tip {
   font-size: 12px;
-  color: #737a76;
+  color: #777f7b;
   margin-left: 8px;
 }
 </style>

@@ -46,7 +46,7 @@
       </el-col>
 
       <el-col :span="8">
-        <el-card shadow="never" class="section-card">
+        <el-card shadow="never" class="section-card reminder-card">
           <template #header>
             <div class="card-header-row">
               <span>借用提醒</span>
@@ -55,11 +55,11 @@
               </el-link>
             </div>
           </template>
-          <el-empty v-if="myReminders.length === 0 && !loadingReminders" description="暂无临期/逾期提醒">
+          <el-empty v-if="myReminders.length === 0 && !loadingReminders" description="暂无提醒">
             <el-button @click="$router.push('/portal/equipment')">去借设备</el-button>
           </el-empty>
           <div v-for="item in myReminders" :key="item.borrowRecordId" class="reminder-item">
-            <el-icon :color="item.overdue ? '#d83b4b' : '#a66c20'">
+            <el-icon :color="item.overdue ? '#d83b4b' : '#95651d'">
               <Warning />
             </el-icon>
             <div class="reminder-info">
@@ -76,15 +76,65 @@
         </el-card>
       </el-col>
     </el-row>
+
+    <el-row :gutter="16" class="board-row">
+      <el-col :span="16">
+        <el-card shadow="never" class="section-card">
+          <template #header>
+            <div class="card-header-row">
+              <span>近期借用人数曲线</span>
+              <span class="card-tip">最近 14 天</span>
+            </div>
+          </template>
+          <div ref="trendChartRef" class="chart" />
+        </el-card>
+      </el-col>
+      <el-col :span="8">
+        <el-card shadow="never" class="section-card">
+          <template #header>
+            <div class="card-header-row">
+              <span>近期热门设备</span>
+              <span class="card-tip">最近 30 天</span>
+            </div>
+          </template>
+          <el-empty v-if="hotEquipment.length === 0" description="暂无借用数据" :image-size="60" class="hot-empty" />
+          <div v-else ref="hotChartRef" class="chart" />
+        </el-card>
+      </el-col>
+    </el-row>
+
+    <el-row :gutter="16">
+      <el-col :span="24">
+        <el-card shadow="never" class="section-card">
+          <template #header>
+            <span>我的借阅日历</span>
+          </template>
+          <el-calendar v-model="calendarDate">
+            <template #date-cell="{ data }">
+              <div class="calendar-cell">
+                <span class="calendar-day">{{ dayNumber(data.day) }}</span>
+                <div class="calendar-items">
+                  <div v-for="name in borrowNamesOn(data.day)" :key="name" class="calendar-item">
+                    {{ name }}
+                  </div>
+                </div>
+              </div>
+            </template>
+          </el-calendar>
+        </el-card>
+      </el-col>
+    </el-row>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
+import * as echarts from 'echarts'
 import { useUserStore } from '@/stores/user'
 import { getMyReminders } from '@/api/overdue'
 import { getMyApplications } from '@/api/application'
 import { getMyRecords } from '@/api/record'
+import { getPortalDashboard } from '@/api/dashboard'
 
 const userStore = useUserStore()
 const realName = userStore.realName
@@ -92,6 +142,31 @@ const myReminders = ref([])
 const loadingReminders = ref(true)
 const loadingOverview = ref(true)
 const overview = ref({})
+
+const borrowTrend = ref([])
+const hotEquipment = ref([])
+const myBorrowDates = ref([])
+const calendarDate = ref(new Date())
+const trendChartRef = ref(null)
+const hotChartRef = ref(null)
+let trendChart = null
+let hotChart = null
+
+const borrowDateMap = computed(() => {
+  const map = {}
+  myBorrowDates.value.forEach((item) => {
+    map[item.date] = item.equipmentNames || []
+  })
+  return map
+})
+
+function dayNumber(day) {
+  return day ? parseInt(day.split('-')[2], 10) : ''
+}
+
+function borrowNamesOn(day) {
+  return borrowDateMap.value[day] || []
+}
 
 async function loadReminders() {
   try {
@@ -124,9 +199,101 @@ async function loadOverview() {
   }
 }
 
+function renderTrendChart() {
+  if (!trendChartRef.value) return
+  trendChart = echarts.init(trendChartRef.value)
+  const dates = borrowTrend.value.map((i) => (i.date || '').slice(5))
+  trendChart.setOption({
+    tooltip: {
+      trigger: 'axis',
+      formatter: (params) => {
+        const item = borrowTrend.value[params[0].dataIndex]
+        let html = `<b>${item ? item.date : ''}</b>`
+        params.forEach((p) => {
+          html += `<br/>${p.marker} ${p.seriesName}：${p.value}`
+        })
+        return html
+      }
+    },
+    legend: { data: ['新增借用单数', '新增借用人数'], top: 0 },
+    grid: { left: 10, right: 20, top: 40, bottom: 30, containLabel: true },
+    xAxis: { type: 'category', data: dates, boundaryGap: false },
+    yAxis: { type: 'value', minInterval: 1 },
+    series: [
+      {
+        name: '新增借用单数',
+        type: 'line',
+        smooth: true,
+        data: borrowTrend.value.map((i) => i.borrowCount),
+        itemStyle: { color: '#34775b' },
+        areaStyle: { opacity: 0.1 }
+      },
+      {
+        name: '新增借用人数',
+        type: 'line',
+        smooth: true,
+        data: borrowTrend.value.map((i) => i.borrowerCount),
+        itemStyle: { color: '#95651d' }
+      }
+    ]
+  })
+}
+
+function renderHotChart() {
+  if (!hotChartRef.value) return
+  hotChart = echarts.init(hotChartRef.value)
+  const items = [...hotEquipment.value].reverse()
+  hotChart.setOption({
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+    grid: { left: 10, right: 40, top: 10, bottom: 10, containLabel: true },
+    xAxis: { type: 'value', minInterval: 1 },
+    yAxis: {
+      type: 'category',
+      data: items.map((i) => i.equipmentName),
+      axisLabel: { width: 90, overflow: 'truncate' }
+    },
+    series: [
+      {
+        name: '借用次数',
+        type: 'bar',
+        data: items.map((i) => i.borrowCount),
+        itemStyle: { color: '#34775b', borderRadius: [0, 4, 4, 0] },
+        label: { show: true, position: 'right' }
+      }
+    ]
+  })
+}
+
+async function loadBoard() {
+  try {
+    const res = await getPortalDashboard()
+    borrowTrend.value = res.data.borrowTrend || []
+    hotEquipment.value = res.data.hotEquipment || []
+    myBorrowDates.value = res.data.myBorrowDates || []
+  } catch (e) {
+  } finally {
+    await nextTick()
+    renderTrendChart()
+    renderHotChart()
+  }
+}
+
+function resizeCharts() {
+  if (trendChart) trendChart.resize()
+  if (hotChart) hotChart.resize()
+}
+
 onMounted(async () => {
   await loadReminders()
   await loadOverview()
+  await loadBoard()
+  window.addEventListener('resize', resizeCharts)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', resizeCharts)
+  if (trendChart) trendChart.dispose()
+  if (hotChart) hotChart.dispose()
 })
 </script>
 
@@ -134,7 +301,7 @@ onMounted(async () => {
 .welcome-card {
   margin-bottom: 16px;
   background: #ffffff;
-  border: 1px solid #e5e9e7;
+  border: 1px solid #e2e6e4;
   border-radius: 8px;
 }
 
@@ -145,17 +312,29 @@ onMounted(async () => {
 .welcome-content h2 {
   font-size: 22px;
   font-weight: 600;
-  color: #202321;
+  color: #202522;
   margin-bottom: 12px;
 }
 
 .welcome-content p {
-  color: #737a76;
+  color: #777f7b;
   margin-bottom: 20px;
 }
 
 .section-card {
   margin-bottom: 16px;
+}
+
+.reminder-card {
+  height: 322px;
+  display: flex;
+  flex-direction: column;
+}
+
+.reminder-card :deep(.el-card__body) {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .card-header-row {
@@ -169,7 +348,7 @@ onMounted(async () => {
   align-items: center;
   gap: 10px;
   padding: 12px 0;
-  border-bottom: 1px solid #e5e9e7;
+  border-bottom: 1px solid #e2e6e4;
 }
 
 .reminder-item:last-child {
@@ -183,13 +362,69 @@ onMounted(async () => {
 
 .reminder-name {
   font-size: 14px;
-  color: #202321;
+  color: #202522;
   font-weight: 500;
 }
 
 .reminder-time {
   font-size: 12px;
-  color: #737a76;
+  color: #777f7b;
   margin-top: 4px;
+}
+
+.board-row {
+  margin-top: 0;
+}
+
+.chart {
+  height: 340px;
+}
+
+.hot-empty {
+  height: 340px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+}
+
+.card-tip {
+  font-size: 12px;
+  color: #9aa19d;
+}
+
+.calendar-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  padding: 4px 2px;
+  overflow: hidden;
+}
+
+.calendar-day {
+  font-size: 14px;
+  color: #202522;
+}
+
+.calendar-items {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.calendar-item {
+  font-size: 11px;
+  color: #34775b;
+  background: #eef4f0;
+  border-radius: 3px;
+  padding: 0 4px;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 </style>

@@ -277,7 +277,7 @@ public class OverdueService {
         LocalDate dueDate = record.getExpectReturnTime().toLocalDate();
         boolean overdue = Integer.valueOf(1).equals(record.getIsOverdue())
                 || record.getExpectReturnTime().isBefore(now);
-        if (!overdue && !dueDate.minusDays(remindDays).isBefore(now.toLocalDate())) {
+        if (!overdue && dueDate.minusDays(remindDays).isAfter(now.toLocalDate())) {
             return null; // 未临期也未逾期
         }
         Map<String, Object> item = new LinkedHashMap<>();

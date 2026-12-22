@@ -174,7 +174,7 @@ async function handleRecall(row) {
 .section-title {
   font-size: 14px;
   font-weight: 600;
-  color: #202321;
+  color: #202522;
   margin-bottom: 16px;
 }
 </style>

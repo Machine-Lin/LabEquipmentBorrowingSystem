@@ -88,7 +88,7 @@
             <div class="stock-info">
               <div>
                 可借
-                <span :style="{ color: row.availableQuantity > 0 ? '#397a55' : '#d83b4b', fontWeight: 600 }">
+                <span :style="{ color: row.availableQuantity > 0 ? '#34775b' : '#d83b4b', fontWeight: 600 }">
                   {{ row.availableQuantity ?? row.stockQuantity }}
                 </span>
                 / {{ row.stockQuantity }}
@@ -385,10 +385,10 @@ async function submitApply() {
 
 .stock-sub {
   font-size: 12px;
-  color: #737a76;
+  color: #777f7b;
 }
 
 .stock-sub.warn {
-  color: #a66c20;
+  color: #95651d;
 }
 </style>

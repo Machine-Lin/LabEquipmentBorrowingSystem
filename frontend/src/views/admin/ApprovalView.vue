@@ -1,4 +1,3 @@
-<template>
   <div class="approval-view">
     <el-card shadow="never">
       <el-form inline @submit.prevent>

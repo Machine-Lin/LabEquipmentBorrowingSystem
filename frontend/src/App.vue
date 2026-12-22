@@ -18,8 +18,8 @@ body,
   height: 100%;
   font-family: 'Inter', 'SF Pro', 'Noto Sans SC', 'PingFang SC', -apple-system,
     BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif;
-  background-color: #f4f6f5;
-  color: #202321;
+  background-color: #f6f7f6;
+  color: #202522;
 }
 
 ::-webkit-scrollbar {
