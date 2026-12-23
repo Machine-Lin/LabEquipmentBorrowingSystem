@@ -46,7 +46,7 @@ public class PortalDashboardService {
     }
 
     /** 近期借用人数曲线：最近 N 天每日新增借用单数与新增借用人数 */
-    private List<Map<String, Object>> borrowTrend() {
+    public List<Map<String, Object>> borrowTrend() {
         LocalDate end = LocalDate.now();
         LocalDate start = end.minusDays(TREND_DAYS - 1L);
         List<BorrowRecord> records = borrowRecordRepository.findByBorrowedTimeBetween(
@@ -76,7 +76,7 @@ public class PortalDashboardService {
     }
 
     /** 热门设备榜：最近 N 天借用次数最多的前若干台设备 */
-    private List<Map<String, Object>> hotEquipment() {
+    public List<Map<String, Object>> hotEquipment() {
         LocalDate end = LocalDate.now();
         LocalDate start = end.minusDays(HOT_DAYS - 1L);
         List<BorrowRecord> records = borrowRecordRepository.findByBorrowedTimeBetween(
