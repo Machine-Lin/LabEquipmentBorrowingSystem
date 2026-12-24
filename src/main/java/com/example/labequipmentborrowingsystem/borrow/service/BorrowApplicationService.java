@@ -60,6 +60,10 @@ public class BorrowApplicationService {
     private static final int REJECT_REMARK_REQUIRED = 1203;
     private static final DateTimeFormatter NO_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
+    /** 审批来源：人工 / AI 智能审批 */
+    private static final String APPROVE_SOURCE_MANUAL = "MANUAL";
+    private static final String APPROVE_SOURCE_AI = "AI";
+
     private final BorrowApplicationRepository applicationRepository;
     private final BorrowRecordRepository recordRepository;
     private final EquipmentRepository equipmentRepository;
@@ -123,7 +127,7 @@ public class BorrowApplicationService {
         applicationRepository.save(application);
     }
 
-    /** POST /api/portal/applications/{id}/submit —— 提交申请（DRAFT/REJECTED → PENDING） */
+    /** POST /api/portal/applications/{id}/submit —— 提交申请（DRAFT/REJECTED → PENDING），急用申请即时触发 AI 自动审批 */
     @Transactional
     public Map<String, Object> submitApplication(Long userId, Long id) {
         BorrowApplication application = findOwnedOrThrow(userId, id);
@@ -133,15 +137,40 @@ public class BorrowApplicationService {
         }
         application.setStatus(ApplicationStatus.PENDING);
         applicationRepository.save(application);
-        notifyAdmins("新的借用申请待审批",
-                "用户提交了借用申请 " + application.getApplicationNo() + "，请及时审批。");
         logService.record(userId, OperationType.SUBMIT, "BORROW_APPLICATION", application.getId(),
                 "提交申请：" + application.getApplicationNo());
+
+        // 距预计开始时间已在自动审批窗口内的急用申请，提交后立即评估，无需等待定时任务
+        if (shouldAutoApproveOnSubmit(application)) {
+            try {
+                autoApproveOne(application.getId());
+            } catch (Exception e) {
+                logService.record(OperationLogService.SYSTEM_USER_ID, OperationType.AI_APPROVE,
+                        "BORROW_APPLICATION", application.getId(), "AI 自动审批失败：" + e.getMessage());
+            }
+        }
+        // 未自动通过（非急用或评估未通过）时，再通知管理员人工审批
+        if (ApplicationStatus.PENDING.equals(application.getStatus())) {
+            notifyAdmins("新的借用申请待审批",
+                    "用户提交了借用申请 " + application.getApplicationNo() + "，请及时审批。");
+        }
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("id", application.getId());
         data.put("status", application.getStatus());
         return data;
+    }
+
+    /** 提交时是否即时触发 AI 自动审批：开关开启 + AI 启用 + 距预计开始时间 ≤ N 分钟 */
+    private boolean shouldAutoApproveOnSubmit(BorrowApplication application) {
+        if (!configService.getBool(ConfigKeys.AI_AUTO_APPROVE_ENABLED, false)) {
+            return false;
+        }
+        if (!aiApprovalService.isEnabled()) {
+            return false;
+        }
+        int minutes = configService.getInt(ConfigKeys.AI_AUTO_APPROVE_MINUTES, 30);
+        return !application.getExpectStartTime().isAfter(LocalDateTime.now().plusMinutes(minutes));
     }
 
     /** POST /api/portal/applications/{id}/cancel —— 取消申请（仅 DRAFT 或 PENDING） */
@@ -220,6 +249,62 @@ public class BorrowApplicationService {
             throw new BizException(APPLICATION_STATE_CONFLICT, "仅待审批状态可审批");
         }
 
+        BorrowRecord record = approveCore(application, approverId, ValueUtils.str(body, "approveRemark"),
+                APPROVE_SOURCE_MANUAL, OperationType.APPROVE, "审批通过：" + application.getApplicationNo());
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("borrowRecordId", record.getId());
+        return data;
+    }
+
+    /** 单笔 AI 自动审批（独立事务，由 AiAutoApprovalScheduler 定时调用）。评估正常则自动通过，否则仅留痕转人工。 */
+    @Transactional
+    public void autoApproveOne(Long id) {
+        BorrowApplication application = applicationRepository.findById(id).orElse(null);
+        if (application == null || !ApplicationStatus.PENDING.equals(application.getStatus())) {
+            return;
+        }
+        Map<String, Object> evaluation = aiApprovalService.autoEvaluate(buildAiContext(application));
+        boolean normal = Boolean.TRUE.equals(evaluation.get("normal"));
+        application.setSummary((String) evaluation.get("suggestion"));
+        application.setAutoEvaluateTime(LocalDateTime.now());
+        application = applicationRepository.save(application);
+
+        if (!normal) {
+            logService.record(OperationLogService.SYSTEM_USER_ID, OperationType.AI_APPROVE,
+                    "BORROW_APPLICATION", application.getId(),
+                    "AI 自动审批评估未通过，转人工审批：" + evaluation.get("reason"));
+            return;
+        }
+
+        approveCore(application, OperationLogService.SYSTEM_USER_ID,
+                "AI 自动审批通过：" + evaluation.get("reason"),
+                APPROVE_SOURCE_AI, OperationType.AI_APPROVE,
+                "AI 自动审批通过：" + application.getApplicationNo() + "（" + evaluation.get("reason") + "）");
+    }
+
+    /** POST /api/admin/applications/{id}/certify —— 管理员认定 AI 自动审批结果（留痕） */
+    @Transactional
+    public void certifyAiApproval(Long approverId, Long id, Map<String, Object> body) {
+        BorrowApplication application = applicationRepository.findById(id)
+                .orElseThrow(() -> new BizException(NOT_FOUND_CODE, "申请不存在或已处理"));
+        if (!ApplicationStatus.APPROVED.equals(application.getStatus())
+                || !APPROVE_SOURCE_AI.equals(application.getApproveSource())) {
+            throw new BizException(ILLEGAL_OP_CODE, "仅 AI 自动审批通过的申请可认定");
+        }
+        if (application.getCertifyTime() != null) {
+            throw new BizException(APPLICATION_STATE_CONFLICT, "该申请已认定，请勿重复操作");
+        }
+        application.setCertifyTime(LocalDateTime.now());
+        application.setCertifyRemark(ValueUtils.str(body, "certifyRemark"));
+        applicationRepository.save(application);
+        logService.record(approverId, OperationType.AI_APPROVE_CERTIFY, "BORROW_APPLICATION", application.getId(),
+                "管理员认定 AI 审批结果：" + application.getApplicationNo());
+    }
+
+    /** 审批通过核心流程（人工与 AI 自动审批共用）：锁设备行校验库存、生成借用记录并刷新设备状态 */
+    private BorrowRecord approveCore(BorrowApplication application, Long approverId, String remark,
+                                     String approveSource, String operationType, String logDetail) {
         // 悲观锁锁定设备行，防并发超卖
         Equipment equipment = equipmentRepository.findWithLockById(application.getEquipmentId())
                 .orElseThrow(() -> new BizException(DEVICE_NOT_BORROWABLE, "设备当前不可借"));
@@ -231,7 +316,8 @@ public class BorrowApplicationService {
         application.setStatus(ApplicationStatus.APPROVED);
         application.setApproverId(approverId);
         application.setApproveTime(LocalDateTime.now());
-        application.setApproveRemark(ValueUtils.str(body, "approveRemark"));
+        application.setApproveRemark(remark);
+        application.setApproveSource(approveSource);
         applicationRepository.save(application);
 
         // 生成借用记录（借用中）
@@ -252,12 +338,8 @@ public class BorrowApplicationService {
         messageService.send(application.getUserId(), "审批结果通知",
                 "您的借用申请 " + application.getApplicationNo() + " 已审批通过，请注意按时归还。",
                 MessageType.APPROVE_RESULT);
-        logService.record(approverId, OperationType.APPROVE, "BORROW_APPLICATION", application.getId(),
-                "审批通过：" + application.getApplicationNo());
-
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("borrowRecordId", record.getId());
-        return data;
+        logService.record(approverId, operationType, "BORROW_APPLICATION", application.getId(), logDetail);
+        return record;
     }
 
     /** POST /api/admin/applications/{id}/reject —— 审批驳回（approveRemark 必填） */
@@ -506,6 +588,9 @@ public class BorrowApplicationService {
         map.put("approverId", application.getApproverId());
         map.put("approveTime", DateTimeUtil.format(application.getApproveTime()));
         map.put("approveRemark", application.getApproveRemark());
+        map.put("approveSource", application.getApproveSource());
+        map.put("certifyTime", DateTimeUtil.format(application.getCertifyTime()));
+        map.put("certifyRemark", application.getCertifyRemark());
         map.put("summary", application.getSummary());
         return map;
     }

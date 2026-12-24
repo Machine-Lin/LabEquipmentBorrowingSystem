@@ -14,6 +14,8 @@ public final class OperationType {
     public static final String REPAIR_FINISH = "REPAIR_FINISH";
     public static final String SCRAP = "SCRAP";
     public static final String EQUIPMENT_EDIT = "EQUIPMENT_EDIT";
+    public static final String AI_APPROVE = "AI_APPROVE";
+    public static final String AI_APPROVE_CERTIFY = "AI_APPROVE_CERTIFY";
 
     private OperationType() {
     }

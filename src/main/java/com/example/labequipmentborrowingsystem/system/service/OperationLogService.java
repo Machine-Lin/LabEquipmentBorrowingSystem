@@ -46,6 +46,8 @@ public class OperationLogService {
         Integer size = ValueUtils.intOf(query, "size", 10);
         Long operatorId = ValueUtils.longOf(query, "operatorId");
         String operationType = ValueUtils.str(query, "operationType");
+        String targetType = ValueUtils.str(query, "targetType");
+        Long targetId = ValueUtils.longOf(query, "targetId");
         String startTime = ValueUtils.str(query, "startTime");
         String endTime = ValueUtils.str(query, "endTime");
 
@@ -56,6 +58,12 @@ public class OperationLogService {
             }
             if (operationType != null && !operationType.isBlank()) {
                 predicates.add(cb.equal(root.get("operationType"), operationType));
+            }
+            if (targetType != null && !targetType.isBlank()) {
+                predicates.add(cb.equal(root.get("targetType"), targetType));
+            }
+            if (targetId != null) {
+                predicates.add(cb.equal(root.get("targetId"), targetId));
             }
             if (startTime != null && !startTime.isBlank()) {
                 LocalDateTime start = DateTimeUtil.parseDateTime(startTime);

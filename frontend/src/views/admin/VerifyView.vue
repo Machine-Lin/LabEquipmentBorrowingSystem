@@ -69,6 +69,11 @@
         <el-descriptions-item label="借出时间">{{ detail.borrowedTime }}</el-descriptions-item>
         <el-descriptions-item label="应还时间">{{ detail.expectReturnTime }}</el-descriptions-item>
         <el-descriptions-item label="登记归还">{{ detail.actualReturnTime || '-' }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.approveTime" label="审批通过时间">{{ detail.approveTime }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.approveSource" label="审批来源">
+          <el-tag v-if="detail.approveSource === 'AI'" type="primary" effect="plain" size="small">AI 审批</el-tag>
+          <span v-else>人工审批</span>
+        </el-descriptions-item>
         <el-descriptions-item label="当前状态">
           <el-tag :type="statusType(RECORD_STATUS, detail.status)" size="small">
             {{ statusLabel(RECORD_STATUS, detail.status) }}
@@ -107,6 +112,7 @@
       </el-form>
 
       <template #footer>
+        <el-button v-if="detail && detail.applicationId" @click="openLogs">日志</el-button>
         <el-button @click="verifyVisible = false">关闭</el-button>
         <el-button
           v-if="detail && detail.status === 'RETURN_VERIFY_PENDING'"
@@ -118,6 +124,21 @@
         </el-button>
       </template>
     </el-dialog>
+
+    <!-- 审批日志留痕对话框 -->
+    <el-dialog v-model="logsVisible" title="审批日志留痕" width="760px">
+      <el-table :data="logs" v-loading="logsLoading" size="small" border>
+        <el-table-column prop="createTime" label="时间" width="170" />
+        <el-table-column label="操作人" width="120">
+          <template #default="{ row }">{{ row.operatorName || '系统' }}</template>
+        </el-table-column>
+        <el-table-column label="操作类型" width="130">
+          <template #default="{ row }">{{ OPERATION_TYPE[row.operationType] || row.operationType }}</template>
+        </el-table-column>
+        <el-table-column prop="detail" label="详情" min-width="200" show-overflow-tooltip />
+      </el-table>
+      <el-empty v-if="!logsLoading && logs.length === 0" description="暂无日志" :image-size="60" />
+    </el-dialog>
   </div>
 </template>
 
@@ -125,7 +146,8 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getAdminRecords, verifyReturn, abnormalReturn } from '@/api/record'
-import { RECORD_STATUS, statusLabel, statusType } from '@/constants/status'
+import { getLogPage } from '@/api/system'
+import { RECORD_STATUS, OPERATION_TYPE, statusLabel, statusType } from '@/constants/status'
 import { cleanParams } from '@/utils'
 
 const loading = ref(false)
@@ -188,6 +210,25 @@ async function submitVerify() {
   } catch (e) {
   } finally {
     verifying.value = false
+  }
+}
+
+// 审批日志留痕（按申请单查询）
+const logsVisible = ref(false)
+const logsLoading = ref(false)
+const logs = ref([])
+
+async function openLogs() {
+  if (!detail.value || !detail.value.applicationId) return
+  logsVisible.value = true
+  logsLoading.value = true
+  logs.value = []
+  try {
+    const res = await getLogPage({ targetType: 'BORROW_APPLICATION', targetId: detail.value.applicationId, page: 1, size: 50 })
+    logs.value = res.data.list || []
+  } catch (e) {
+  } finally {
+    logsLoading.value = false
   }
 }
 </script>

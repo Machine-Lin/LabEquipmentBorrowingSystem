@@ -8,7 +8,9 @@ export const createApplication = (data) =>
   })
 
 export const updateApplication = (id, data) => request.put(`/portal/applications/${id}`, data)
-export const submitApplication = (id) => request.post(`/portal/applications/${id}/submit`)
+// 提交可能同步触发 AI 自动审批（含大模型调用），放宽超时时间
+export const submitApplication = (id) =>
+  request.post(`/portal/applications/${id}/submit`, null, { timeout: 60000 })
 export const cancelApplication = (id) => request.post(`/portal/applications/${id}/cancel`)
 
 export const getMyApplications = (params) => request.get('/portal/applications', { params })
@@ -29,3 +31,6 @@ export const getAiSuggestion = (id) =>
 
 export const getAiOpinion = (id) =>
   request.post(`/admin/applications/${id}/ai-opinion`, null, { timeout: 60000 })
+
+export const certifyAiApproval = (id, data) =>
+  request.post(`/admin/applications/${id}/certify`, data)

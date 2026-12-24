@@ -83,6 +83,22 @@
           />
           <div class="form-tip">密钥仅保存于服务端参数表，前端不回显明文；留空表示不修改已有密钥。</div>
         </el-form-item>
+
+        <el-divider content-position="left">AI 自动审批（急用申请）</el-divider>
+        <el-form-item label="AI 自动审批开关">
+          <el-switch
+            v-model="form.aiAutoApproveEnabled"
+            active-text="开启"
+            inactive-text="关闭"
+            :active-value="true"
+            :inactive-value="false"
+          />
+          <div class="form-tip">开启后，待审批申请在距借用开始时间达到下方分钟数前仍未审批时，由 AI 评估并自动审批，全程留痕。</div>
+        </el-form-item>
+        <el-form-item label="自动审批提前分钟">
+          <el-input-number v-model="form.aiAutoApproveMinutes" :min="1" :max="120" style="width: 200px" />
+          <div class="form-tip">距借用开始时间该分钟数内仍未审批的申请触发 AI 自动审批。</div>
+        </el-form-item>
       </el-form>
     </el-card>
   </div>
@@ -105,11 +121,13 @@ const form = reactive({
   aiEnabled: false,
   aiBaseUrl: 'https://api.deepseek.com/v1',
   aiModel: 'deepseek-chat',
-  aiApiKey: ''
+  aiApiKey: '',
+  aiAutoApproveEnabled: false,
+  aiAutoApproveMinutes: 30
 })
 
 const STRING_KEYS = ['defaultRole', 'overdueCheckTime', 'aiBaseUrl', 'aiModel', 'aiApiKey']
-const BOOLEAN_KEYS = ['mailEnabled', 'aiEnabled']
+const BOOLEAN_KEYS = ['mailEnabled', 'aiEnabled', 'aiAutoApproveEnabled']
 
 async function load() {
   try {

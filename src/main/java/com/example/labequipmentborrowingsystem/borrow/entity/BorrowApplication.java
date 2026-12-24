@@ -49,8 +49,20 @@ public class BorrowApplication {
     @Column(name = "approve_remark", length = 500)
     private String approveRemark;
 
+    @Column(name = "approve_source", nullable = false, length = 16, columnDefinition = "VARCHAR(16) default 'MANUAL'")
+    private String approveSource = "MANUAL";
+
+    @Column(name = "certify_time")
+    private LocalDateTime certifyTime;
+
+    @Column(name = "certify_remark", length = 500)
+    private String certifyRemark;
+
     @Column(columnDefinition = "TEXT")
     private String summary;
+
+    @Column(name = "auto_evaluate_time")
+    private LocalDateTime autoEvaluateTime;
 
     @Column(name = "create_time", nullable = false, updatable = false, insertable = false, columnDefinition = "DATETIME default CURRENT_TIMESTAMP")
     private LocalDateTime createTime;
