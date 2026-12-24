@@ -16,6 +16,8 @@ public final class ConfigKeys {
     public static final String AI_BASE_URL = "ai_base_url";
     public static final String AI_MODEL = "ai_model";
     public static final String AI_API_KEY = "ai_api_key";
+    public static final String AI_AUTO_APPROVE_ENABLED = "ai_auto_approve_enabled";
+    public static final String AI_AUTO_APPROVE_MINUTES = "ai_auto_approve_minutes";
 
     private ConfigKeys() {
     }

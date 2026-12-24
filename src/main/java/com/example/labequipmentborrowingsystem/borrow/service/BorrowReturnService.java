@@ -1,8 +1,10 @@
 package com.example.labequipmentborrowingsystem.borrow.service;
 
 import com.example.labequipmentborrowingsystem.borrow.constant.RecordStatus;
+import com.example.labequipmentborrowingsystem.borrow.entity.BorrowApplication;
 import com.example.labequipmentborrowingsystem.borrow.entity.BorrowRecord;
 import com.example.labequipmentborrowingsystem.borrow.entity.ReturnRecord;
+import com.example.labequipmentborrowingsystem.borrow.repository.BorrowApplicationRepository;
 import com.example.labequipmentborrowingsystem.borrow.repository.BorrowRecordRepository;
 import com.example.labequipmentborrowingsystem.borrow.repository.ReturnRecordRepository;
 import com.example.labequipmentborrowingsystem.common.constant.MessageType;
@@ -55,6 +57,7 @@ public class BorrowReturnService {
     private static final int VERIFY_FAILED = 1401;
 
     private final BorrowRecordRepository recordRepository;
+    private final BorrowApplicationRepository applicationRepository;
     private final ReturnRecordRepository returnRecordRepository;
     private final OverdueReminderRepository reminderRepository;
     private final EquipmentRepository equipmentRepository;
@@ -65,6 +68,7 @@ public class BorrowReturnService {
     private final OperationLogService logService;
 
     public BorrowReturnService(BorrowRecordRepository recordRepository,
+                               BorrowApplicationRepository applicationRepository,
                                ReturnRecordRepository returnRecordRepository,
                                OverdueReminderRepository reminderRepository,
                                EquipmentRepository equipmentRepository,
@@ -74,6 +78,7 @@ public class BorrowReturnService {
                                MessageService messageService,
                                OperationLogService logService) {
         this.recordRepository = recordRepository;
+        this.applicationRepository = applicationRepository;
         this.returnRecordRepository = returnRecordRepository;
         this.reminderRepository = reminderRepository;
         this.equipmentRepository = equipmentRepository;
@@ -405,6 +410,14 @@ public class BorrowReturnService {
         map.put("realName", userRepository.findById(record.getUserId())
                 .map(User::getRealName).orElse(null));
         map.put("verifyResult", record.getVerifyResult());
+
+        // 关联申请单信息：审批通过时间、审批来源（AI/人工），供验核详情展示 AI 审批标记与日志
+        map.put("applicationId", record.getApplicationId());
+        BorrowApplication application = record.getApplicationId() != null
+                ? applicationRepository.findById(record.getApplicationId()).orElse(null) : null;
+        map.put("applicationNo", application != null ? application.getApplicationNo() : null);
+        map.put("approveTime", DateTimeUtil.format(application != null ? application.getApproveTime() : null));
+        map.put("approveSource", application != null ? application.getApproveSource() : null);
         return map;
     }
 

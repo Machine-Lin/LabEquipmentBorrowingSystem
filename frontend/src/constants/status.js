@@ -49,7 +49,9 @@ export const OPERATION_TYPE = {
   REPAIR_REPORT: '报修登记',
   REPAIR_FINISH: '维修完成',
   SCRAP: '报废',
-  EQUIPMENT_EDIT: '设备编辑'
+  EQUIPMENT_EDIT: '设备编辑',
+  AI_APPROVE: 'AI 自动审批',
+  AI_APPROVE_CERTIFY: 'AI 审批认定'
 }
 
 export function statusLabel(map, key) {

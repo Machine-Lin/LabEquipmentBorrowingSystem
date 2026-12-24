@@ -93,4 +93,6 @@ INSERT INTO t_system_config (config_key, config_value, description) VALUES
   ('ai_enabled',          'false', '是否启用 AI 智能审批建议'),
   ('ai_base_url',         'https://api.deepseek.com/v1', 'AI 接口地址（默认 DeepSeek）'),
   ('ai_model',            'deepseek-chat', 'AI 模型名称'),
-  ('ai_api_key',          '',      'AI 接口密钥（敏感字段，仅管理员配置）');
+  ('ai_api_key',          '',      'AI 接口密钥（敏感字段，仅管理员配置）'),
+  ('ai_auto_approve_enabled', 'false', '是否启用 AI 自动审批（急用临期申请）'),
+  ('ai_auto_approve_minutes', '30', 'AI 自动审批提前触发分钟数（距借用开始时间）');

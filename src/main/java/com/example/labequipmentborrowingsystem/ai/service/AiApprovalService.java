@@ -154,8 +154,50 @@ public class AiApprovalService {
         return cleaned;
     }
 
+    /**
+     * 自动审批评估：生成 AI 审批建议，并基于确定性规则（信用分、逾期记录、库存）
+     * 判定是否「评估正常」。返回 normal=true 时方可自动审批通过。
+     * 说明：AI 大模型仅用于生成建议文本，通过/驳回的裁决由规则引擎兜底，
+     * 避免大模型输出不稳定导致误审批。
+     */
+    public Map<String, Object> autoEvaluate(Map<String, Object> ctx) {
+        String suggestion = generateSuggestion(ctx);
+        List<String> risks = detectRisks(ctx);
+        int creditScore = intOf(ctx.get("creditScore"), 100);
+        long overdueCount = longOf(ctx.get("overdueCount"), 0);
+        int available = intOf(ctx.get("availableQuantity"), 0);
+        int borrowQuantity = intOf(ctx.get("borrowQuantity"), 1);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("suggestion", suggestion);
+        result.put("normal", risks.isEmpty());
+        result.put("reason", risks.isEmpty()
+                ? "评估正常：信用分 " + creditScore + "、无逾期记录（" + overdueCount + " 次）、库存充足（可用 "
+                        + available + " 件，申请 " + borrowQuantity + " 件）"
+                : String.join("；", risks));
+        return result;
+    }
+
     /** 本地规则降级：基于信用分、逾期记录、库存情况给出基础建议 */
     private String localRule(Map<String, Object> ctx) {
+        int available = intOf(ctx.get("availableQuantity"), 0);
+        List<String> risks = detectRisks(ctx);
+
+        StringBuilder sb = new StringBuilder();
+        if (risks.isEmpty()) {
+            sb.append("建议通过：申请人信用良好、无逾期记录，设备可用库存充足（")
+                    .append(available).append(" 件），未发现明显风险。");
+        } else {
+            sb.append("建议谨慎审批或驳回，存在以下风险：");
+            for (int i = 0; i < risks.size(); i++) {
+                sb.append("\n").append(i + 1).append(". ").append(risks.get(i));
+            }
+            sb.append("\n请结合实际情况人工复核后决定。");
+        }
+        return sb.toString();
+    }
+
+    /** 风险项检测：信用分、逾期记录、库存是否满足自动审批条件 */
+    private List<String> detectRisks(Map<String, Object> ctx) {
         int creditScore = intOf(ctx.get("creditScore"), 100);
         long overdueCount = longOf(ctx.get("overdueCount"), 0);
         int available = intOf(ctx.get("availableQuantity"), 0);
@@ -171,19 +213,7 @@ public class AiApprovalService {
         if (available < borrowQuantity) {
             risks.add("设备可用库存不足（可用 " + available + "，申请 " + borrowQuantity + "）");
         }
-
-        StringBuilder sb = new StringBuilder();
-        if (risks.isEmpty()) {
-            sb.append("建议通过：申请人信用良好、无逾期记录，设备可用库存充足（")
-                    .append(available).append(" 件），未发现明显风险。");
-        } else {
-            sb.append("建议谨慎审批或驳回，存在以下风险：");
-            for (int i = 0; i < risks.size(); i++) {
-                sb.append("\n").append(i + 1).append(". ").append(risks.get(i));
-            }
-            sb.append("\n请结合实际情况人工复核后决定。");
-        }
-        return sb.toString();
+        return risks;
     }
 
     private static String str(Object value) {

@@ -51,4 +51,12 @@ public class AdminApplicationController {
     public R<Map<String, Object>> aiOpinion(@PathVariable Long id) {
         return R.ok(applicationService.generateApprovalOpinion(id));
     }
+
+    @PostMapping("/{id}/certify")
+    @PreAuthorize("hasAuthority('borrow:approve')")
+    public R<Void> certifyAiApproval(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        Long approverId = SecurityUtils.requireCurrentUserId();
+        applicationService.certifyAiApproval(approverId, id, body);
+        return R.ok();
+    }
 }

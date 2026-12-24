@@ -31,7 +31,9 @@ public class SystemConfigService {
     private static final Map<String, String> DEFAULTS = Map.of(
             ConfigKeys.AI_ENABLED, "false",
             ConfigKeys.AI_BASE_URL, "https://api.deepseek.com/v1",
-            ConfigKeys.AI_MODEL, "deepseek-chat"
+            ConfigKeys.AI_MODEL, "deepseek-chat",
+            ConfigKeys.AI_AUTO_APPROVE_ENABLED, "false",
+            ConfigKeys.AI_AUTO_APPROVE_MINUTES, "30"
     );
 
     static {
@@ -46,6 +48,8 @@ public class SystemConfigService {
         ALIASES.put("aiBaseUrl", ConfigKeys.AI_BASE_URL);
         ALIASES.put("aiModel", ConfigKeys.AI_MODEL);
         ALIASES.put("aiApiKey", ConfigKeys.AI_API_KEY);
+        ALIASES.put("aiAutoApproveEnabled", ConfigKeys.AI_AUTO_APPROVE_ENABLED);
+        ALIASES.put("aiAutoApproveMinutes", ConfigKeys.AI_AUTO_APPROVE_MINUTES);
     }
 
     private final SystemConfigRepository configRepository;

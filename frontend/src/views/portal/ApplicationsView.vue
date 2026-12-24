@@ -92,6 +92,13 @@
         <el-descriptions-item label="审批意见" :span="2">
           {{ detail.approveRemark || '-' }}
         </el-descriptions-item>
+        <el-descriptions-item v-if="detail.approveSource" label="审批来源" :span="2">
+          <el-tag v-if="detail.approveSource === 'AI'" type="primary" effect="plain" size="small">AI 智能审批</el-tag>
+          <el-tag v-else type="info" effect="plain" size="small">人工审批</el-tag>
+        </el-descriptions-item>
+        <el-descriptions-item v-if="detail.approveTime" label="审批通过时间" :span="2">
+          {{ detail.approveTime }}
+        </el-descriptions-item>
       </el-descriptions>
       <template #footer>
         <el-button @click="detailVisible = false">关闭</el-button>
@@ -126,7 +133,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getMyApplications,
@@ -158,7 +165,23 @@ function search() {
   query.page = 1
   load()
 }
-onMounted(load)
+
+// 定时静默刷新：后台 AI 自动审批无需管理员介入，前端轮询以实时展示审批结果
+let refreshTimer = null
+async function silentLoad() {
+  try {
+    const res = await getMyApplications(cleanParams(query))
+    list.value = res.data.list || []
+    total.value = res.data.total
+  } catch (e) {}
+}
+onMounted(() => {
+  load()
+  refreshTimer = setInterval(silentLoad, 30000)
+})
+onBeforeUnmount(() => {
+  if (refreshTimer) clearInterval(refreshTimer)
+})
 
 // 详情
 const detailVisible = ref(false)
@@ -174,8 +197,12 @@ async function openDetail(id) {
 // 提交 / 取消
 async function handleSubmit(row) {
   await ElMessageBox.confirm(`确认提交申请「${row.applicationNo}」吗？`, '提示', { type: 'warning' })
-  await submitApplication(row.id)
-  ElMessage.success('已提交，等待管理员审批')
+  const res = await submitApplication(row.id)
+  if (res?.data?.status === 'APPROVED') {
+    ElMessage.success('已提交，AI 自动审批已通过')
+  } else {
+    ElMessage.success('已提交，等待管理员审批')
+  }
   load()
 }
 

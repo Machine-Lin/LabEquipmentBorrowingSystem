@@ -1,3 +1,4 @@
+<template>
   <div class="approval-view">
     <el-card shadow="never">
       <el-form inline @submit.prevent>
@@ -23,17 +24,22 @@
         <el-table-column prop="borrowQuantity" label="数量" width="70" align="center" />
         <el-table-column prop="expectStartTime" label="开始时间" width="160" />
         <el-table-column prop="expectEndTime" label="归还时间" width="160" />
-        <el-table-column label="状态" width="100">
+        <el-table-column label="状态" width="140">
           <template #default="{ row }">
             <el-tag :type="statusType(APPLICATION_STATUS, row.status)" size="small">
               {{ statusLabel(APPLICATION_STATUS, row.status) }}
             </el-tag>
+            <el-tag v-if="row.approveSource === 'AI'" type="primary" effect="plain" size="small" class="ai-tag">AI 审批</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="180" fixed="right">
+        <el-table-column label="操作" width="240" fixed="right">
           <template #default="{ row }">
-            <el-button v-if="row.status === 'PENDING'" size="small" type="primary" @click="openDetail(row)">审批</el-button>
-            <el-button v-else size="small" @click="openDetail(row)">查看</el-button>
+            <div class="action-cell">
+              <el-button v-if="row.status === 'PENDING'" size="small" type="primary" @click="openDetail(row)">审批</el-button>
+              <el-button v-if="row.approveSource === 'AI' && !row.certifyTime" size="small" type="warning" @click="openCertify(row)">认定</el-button>
+              <el-button v-if="row.status !== 'PENDING'" size="small" @click="openDetail(row)">查看</el-button>
+              <el-button size="small" @click="openLogs(row)">日志</el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -66,8 +72,14 @@
             {{ statusLabel(APPLICATION_STATUS, detail.status) }}
           </el-tag>
         </el-descriptions-item>
-        <el-descriptions-item v-if="detail.approveTime" label="审批时间" :span="2">{{ detail.approveTime }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.approveSource" label="审批来源" :span="2">
+          <el-tag v-if="detail.approveSource === 'AI'" type="primary" effect="plain" size="small">AI 审批</el-tag>
+          <span v-else>人工审批</span>
+        </el-descriptions-item>
+        <el-descriptions-item v-if="detail.approveTime" label="审批通过时间" :span="2">{{ detail.approveTime }}</el-descriptions-item>
         <el-descriptions-item v-if="detail.approveRemark" label="审批意见" :span="2">{{ detail.approveRemark }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.certifyTime" label="认定时间" :span="2">{{ detail.certifyTime }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.certifyRemark" label="认定意见" :span="2">{{ detail.certifyRemark }}</el-descriptions-item>
       </el-descriptions>
 
       <el-form v-if="detail && detail.status === 'PENDING'" label-width="90px">
@@ -125,14 +137,54 @@
         </template>
       </template>
     </el-dialog>
+
+    <!-- AI 审批认定对话框 -->
+    <el-dialog v-model="certifyVisible" title="认定 AI 审批" width="480px" destroy-on-close>
+      <el-alert
+        type="info"
+        :closable="false"
+        title="该申请已由 AI 自动审批通过并生成借用记录，请您复核认定。认定后将记录留痕。"
+        style="margin-bottom: 16px"
+      />
+      <el-descriptions v-if="certifyTarget" :column="2" border size="small" style="margin-bottom: 16px">
+        <el-descriptions-item label="申请编号">{{ certifyTarget.applicationNo }}</el-descriptions-item>
+        <el-descriptions-item label="申请人">{{ certifyTarget.userName || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="设备名称" :span="2">{{ certifyTarget.equipmentName }}</el-descriptions-item>
+      </el-descriptions>
+      <el-form label-width="80px">
+        <el-form-item label="认定意见">
+          <el-input v-model="certifyForm.remark" type="textarea" :rows="3" placeholder="可选，填写认定意见" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="certifyVisible = false">取消</el-button>
+        <el-button type="primary" :loading="certifying" @click="submitCertify">确认认定</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 审批日志留痕对话框 -->
+    <el-dialog v-model="logsVisible" title="审批日志留痕" width="760px">
+      <el-table :data="logs" v-loading="logsLoading" size="small" border>
+        <el-table-column prop="createTime" label="时间" width="170" />
+        <el-table-column label="操作人" width="120">
+          <template #default="{ row }">{{ row.operatorName || '系统' }}</template>
+        </el-table-column>
+        <el-table-column label="操作类型" width="130">
+          <template #default="{ row }">{{ OPERATION_TYPE[row.operationType] || row.operationType }}</template>
+        </el-table-column>
+        <el-table-column prop="detail" label="详情" min-width="200" show-overflow-tooltip />
+      </el-table>
+      <el-empty v-if="!logsLoading && logs.length === 0" description="暂无日志" :image-size="60" />
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import { getAdminApplications, approveApplication, rejectApplication, getAiSuggestion, getAiOpinion } from '@/api/application'
-import { APPLICATION_STATUS, statusLabel, statusType } from '@/constants/status'
+import { getAdminApplications, approveApplication, rejectApplication, getAiSuggestion, getAiOpinion, certifyAiApproval } from '@/api/application'
+import { getLogPage } from '@/api/system'
+import { APPLICATION_STATUS, OPERATION_TYPE, statusLabel, statusType } from '@/constants/status'
 import { cleanParams } from '@/utils'
 
 const loading = ref(false)
@@ -219,6 +271,48 @@ async function approve(pass) {
     approving.value = false
   }
 }
+
+const certifyVisible = ref(false)
+const certifying = ref(false)
+const certifyTarget = ref(null)
+const certifyForm = reactive({ remark: '' })
+
+function openCertify(row) {
+  certifyTarget.value = row
+  certifyForm.remark = ''
+  certifyVisible.value = true
+}
+
+async function submitCertify() {
+  if (!certifyTarget.value) return
+  certifying.value = true
+  try {
+    await certifyAiApproval(certifyTarget.value.id, { certifyRemark: certifyForm.remark })
+    ElMessage.success('已认定 AI 审批结果')
+    certifyVisible.value = false
+    load()
+  } catch (e) {
+  } finally {
+    certifying.value = false
+  }
+}
+
+const logsVisible = ref(false)
+const logsLoading = ref(false)
+const logs = ref([])
+
+async function openLogs(row) {
+  logsVisible.value = true
+  logsLoading.value = true
+  logs.value = []
+  try {
+    const res = await getLogPage({ targetType: 'BORROW_APPLICATION', targetId: row.id, page: 1, size: 50 })
+    logs.value = res.data.list || []
+  } catch (e) {
+  } finally {
+    logsLoading.value = false
+  }
+}
 </script>
 
 <style scoped>
@@ -234,5 +328,16 @@ async function approve(pass) {
 }
 .ai-generate-btn {
   margin-top: 8px;
+}
+.ai-tag {
+  margin-left: 4px;
+}
+.action-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.action-cell :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 </style>
