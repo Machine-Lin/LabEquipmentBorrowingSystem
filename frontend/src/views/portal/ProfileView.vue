@@ -1,10 +1,38 @@
 <template>
   <div class="profile-view">
+    <el-card shadow="never" class="credit-card" style="margin-bottom: 16px">
+      <template #header><span>我的信用分</span></template>
+      <el-row :gutter="24" align="middle">
+        <el-col :span="6" style="text-align: center">
+          <div class="credit-score-num" :style="{ color: creditLevelColor }">{{ creditDetail.creditScore }}</div>
+          <div style="color: #909399; font-size: 13px">当前信用分</div>
+          <el-progress
+            :percentage="creditPercent"
+            :stroke-width="10"
+            :show-text="false"
+            :color="creditLevelColor"
+            style="margin-top: 12px"
+          />
+        </el-col>
+        <el-col :span="18">
+          <el-descriptions :column="4" border>
+            <el-descriptions-item label="基础分">{{ creditDetail.fullScore }}</el-descriptions-item>
+            <el-descriptions-item label="历史逾期次数">{{ creditDetail.overdueCount }} 次</el-descriptions-item>
+            <el-descriptions-item label="逾期扣分">{{ creditDetail.overdueDeduct }} 分</el-descriptions-item>
+            <el-descriptions-item label="失信扣分（声明不符）">{{ creditDetail.mismatchDeduct }} 分</el-descriptions-item>
+            <el-descriptions-item label="设备损坏扣分">{{ creditDetail.damageDeduct }} 分</el-descriptions-item>
+            <el-descriptions-item label="设备丢失扣分">{{ creditDetail.lostDeduct }} 分</el-descriptions-item>
+            <el-descriptions-item label="累计扣分">{{ creditDetail.totalDeduct }} 分</el-descriptions-item>
+          </el-descriptions>
+        </el-col>
+      </el-row>
+    </el-card>
+
     <el-row :gutter="16">
-      <el-col :span="10">
-        <el-card shadow="never">
+      <el-col :span="10" class="basic-info-col">
+        <el-card shadow="never" class="basic-info-card">
           <template #header><span>基本信息</span></template>
-          <el-form ref="profileFormRef" :model="profileForm" :rules="profileRules" label-width="90px">
+          <el-form ref="profileFormRef" :model="profileForm" :rules="profileRules" label-width="90px" class="basic-info-form">
             <el-form-item label="账号">
               <el-input :model-value="profileForm.loginNo" disabled />
             </el-form-item>
@@ -58,7 +86,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { me, updateProfile, updatePassword } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
@@ -80,6 +108,29 @@ const profileRules = {
 }
 const profileSaving = ref(false)
 
+// 信用分
+const creditDetail = reactive({
+  creditScore: 0,
+  fullScore: 100,
+  overdueCount: 0,
+  deductPerOverdue: 10,
+  overdueDeduct: 0,
+  mismatchDeduct: 0,
+  damageDeduct: 0,
+  lostDeduct: 0,
+  totalDeduct: 0
+})
+const creditPercent = computed(() => {
+  const full = creditDetail.fullScore || 100
+  return Math.max(0, Math.min(100, Math.round((creditDetail.creditScore / full) * 100)))
+})
+const creditLevelColor = computed(() => {
+  const score = creditDetail.creditScore
+  if (score >= 80) return '#67c23a'
+  if (score >= 60) return '#e6a23c'
+  return '#f56c6c'
+})
+
 async function loadMe() {
   const res = await me()
   const d = res.data
@@ -88,6 +139,16 @@ async function loadMe() {
   profileForm.phone = d.phone || ''
   profileForm.email = d.email || ''
   profileForm.createTime = d.createTime
+  const cd = d.creditDetail || {}
+  creditDetail.creditScore = d.creditScore ?? cd.creditScore ?? 0
+  creditDetail.fullScore = cd.fullScore ?? 100
+  creditDetail.overdueCount = cd.overdueCount ?? 0
+  creditDetail.deductPerOverdue = cd.deductPerOverdue ?? 10
+  creditDetail.overdueDeduct = cd.overdueDeduct ?? 0
+  creditDetail.mismatchDeduct = cd.mismatchDeduct ?? 0
+  creditDetail.damageDeduct = cd.damageDeduct ?? 0
+  creditDetail.lostDeduct = cd.lostDeduct ?? 0
+  creditDetail.totalDeduct = cd.totalDeduct ?? 0
 }
 
 async function saveProfile() {
@@ -145,3 +206,29 @@ async function savePassword() {
 
 onMounted(loadMe)
 </script>
+
+<style scoped>
+.credit-score-num {
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.basic-info-col {
+  display: flex;
+}
+.basic-info-card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.basic-info-card :deep(.el-card__body) {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.basic-info-form {
+  width: 100%;
+  max-width: 360px;
+}
+</style>

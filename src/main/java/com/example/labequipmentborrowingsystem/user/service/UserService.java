@@ -4,6 +4,7 @@ import com.example.labequipmentborrowingsystem.common.exception.BizException;
 import com.example.labequipmentborrowingsystem.common.model.PageResult;
 import com.example.labequipmentborrowingsystem.common.util.DateTimeUtil;
 import com.example.labequipmentborrowingsystem.common.util.ValueUtils;
+import com.example.labequipmentborrowingsystem.credit.service.CreditService;
 import com.example.labequipmentborrowingsystem.user.entity.Role;
 import com.example.labequipmentborrowingsystem.user.entity.User;
 import com.example.labequipmentborrowingsystem.user.repository.RoleRepository;
@@ -36,12 +37,14 @@ public class UserService {
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
+    private final CreditService creditService;
 
     public UserService(UserRepository userRepository, RoleRepository roleRepository,
-                       PasswordEncoder passwordEncoder) {
+                       PasswordEncoder passwordEncoder, CreditService creditService) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.passwordEncoder = passwordEncoder;
+        this.creditService = creditService;
     }
 
     /** GET /api/admin/users —— 用户分页列表 */
@@ -184,7 +187,7 @@ public class UserService {
         map.put("phone", user.getPhone());
         map.put("email", user.getEmail());
         map.put("status", user.getStatus());
-        map.put("creditScore", user.getCreditScore());
+        map.put("creditScore", creditService.getCreditScore(user.getId()));
         map.put("createTime", DateTimeUtil.format(user.getCreateTime()));
         if (user.getRoles() != null) {
             map.put("roles", user.getRoles().stream().map(Role::getRoleCode).toList());

@@ -37,6 +37,14 @@
           >
             去申请借用
           </el-button>
+          <el-button
+            v-if="canUrgent(detail)"
+            type="warning"
+            size="large"
+            @click="$router.push({ path: '/portal/equipment', query: { urgentId: detail.id } })"
+          >
+            急用申请
+          </el-button>
         </div>
       </template>
     </el-card>
@@ -73,6 +81,17 @@ function canBorrow(item) {
   const unavailable = ['SCRAPPED', 'REPAIRING', 'MAINTENANCE']
   if (unavailable.includes(item.status)) return false
   return (item.availableQuantity ?? item.stockQuantity) > 0
+}
+
+// 急用判定：无在库可用库存、无借用中记录，且存在归还待核验记录（设备全部处于归还待核验）
+function canUrgent(item) {
+  if (!item) return false
+  const unavailable = ['SCRAPPED', 'REPAIRING', 'MAINTENANCE']
+  if (unavailable.includes(item.status)) return false
+  const available = item.availableQuantity ?? item.stockQuantity
+  const borrowing = item.borrowingQuantity ?? 0
+  const pending = item.returnVerifyQuantity ?? 0
+  return available === 0 && pending > 0 && borrowing === 0
 }
 </script>
 

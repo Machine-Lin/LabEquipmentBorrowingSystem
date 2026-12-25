@@ -18,6 +18,14 @@ public final class ConfigKeys {
     public static final String AI_API_KEY = "ai_api_key";
     public static final String AI_AUTO_APPROVE_ENABLED = "ai_auto_approve_enabled";
     public static final String AI_AUTO_APPROVE_MINUTES = "ai_auto_approve_minutes";
+    public static final String CREDIT_FULL_SCORE = "credit_full_score";
+    public static final String CREDIT_DEDUCT_PER_OVERDUE = "credit_deduct_per_overdue";
+    public static final String CREDIT_DEDUCT_MISMATCH = "credit_deduct_mismatch";
+    public static final String CREDIT_DEDUCT_DAMAGE = "credit_deduct_damage";
+    public static final String CREDIT_DEDUCT_LOST = "credit_deduct_lost";
+    public static final String CREDIT_RESTORE_DAYS = "credit_restore_days";
+    public static final String URGENT_VERIFY_MIN_CREDIT = "urgent_verify_min_credit";
+    public static final String URGENT_VERIFY_RETURNER_MIN_CREDIT = "urgent_verify_returner_min_credit";
 
     private ConfigKeys() {
     }

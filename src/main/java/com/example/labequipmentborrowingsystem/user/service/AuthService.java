@@ -6,6 +6,7 @@ import com.example.labequipmentborrowingsystem.common.constant.OperationType;
 import com.example.labequipmentborrowingsystem.common.exception.BizException;
 import com.example.labequipmentborrowingsystem.common.util.SecurityUtils;
 import com.example.labequipmentborrowingsystem.common.util.ValueUtils;
+import com.example.labequipmentborrowingsystem.credit.service.CreditService;
 import com.example.labequipmentborrowingsystem.system.service.OperationLogService;
 import com.example.labequipmentborrowingsystem.system.service.SystemConfigService;
 import com.example.labequipmentborrowingsystem.user.entity.Role;
@@ -43,16 +44,19 @@ public class AuthService {
     private final TokenService tokenService;
     private final SystemConfigService configService;
     private final OperationLogService logService;
+    private final CreditService creditService;
 
     public AuthService(UserRepository userRepository, RoleRepository roleRepository,
                        PasswordEncoder passwordEncoder, TokenService tokenService,
-                       SystemConfigService configService, OperationLogService logService) {
+                       SystemConfigService configService, OperationLogService logService,
+                       CreditService creditService) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenService = tokenService;
         this.configService = configService;
         this.logService = logService;
+        this.creditService = creditService;
     }
 
     /** POST /api/auth/register —— 用户注册 */
@@ -192,7 +196,8 @@ public class AuthService {
         map.put("phone", user.getPhone());
         map.put("email", user.getEmail());
         map.put("status", user.getStatus());
-        map.put("creditScore", user.getCreditScore());
+        map.put("creditScore", creditService.getCreditScore(user.getId()));
+        map.put("creditDetail", creditService.getCreditDetail(user.getId()));
         map.put("createTime", user.getCreateTime() == null
                 ? "" : DateTimeFormatter
                 .ofPattern("yyyy-MM-dd HH:mm:ss").format(user.getCreateTime()));

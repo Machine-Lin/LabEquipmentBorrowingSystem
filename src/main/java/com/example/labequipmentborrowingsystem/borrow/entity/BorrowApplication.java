@@ -3,6 +3,8 @@ package com.example.labequipmentborrowingsystem.borrow.entity;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 
@@ -36,6 +38,10 @@ public class BorrowApplication {
 
     @Column(nullable = false, length = 500)
     private String purpose;
+
+    @JdbcTypeCode(SqlTypes.TINYINT)
+    @Column(name = "is_urgent", nullable = false, columnDefinition = "TINYINT default 0")
+    private Integer isUrgent = 0;
 
     @Column(nullable = false, length = 32, columnDefinition = "VARCHAR(32) default 'DRAFT'")
     private String status;

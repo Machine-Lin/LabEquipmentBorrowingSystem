@@ -14,6 +14,7 @@ import com.example.labequipmentborrowingsystem.common.model.PageResult;
 import com.example.labequipmentborrowingsystem.common.util.DateTimeUtil;
 import com.example.labequipmentborrowingsystem.common.util.IdempotencyGuard;
 import com.example.labequipmentborrowingsystem.common.util.ValueUtils;
+import com.example.labequipmentborrowingsystem.credit.service.CreditService;
 import com.example.labequipmentborrowingsystem.equipment.constant.EquipmentStatus;
 import com.example.labequipmentborrowingsystem.equipment.entity.Equipment;
 import com.example.labequipmentborrowingsystem.equipment.entity.RepairRecord;
@@ -66,6 +67,7 @@ public class BorrowReturnService {
     private final UserRepository userRepository;
     private final MessageService messageService;
     private final OperationLogService logService;
+    private final CreditService creditService;
 
     public BorrowReturnService(BorrowRecordRepository recordRepository,
                                BorrowApplicationRepository applicationRepository,
@@ -76,7 +78,8 @@ public class BorrowReturnService {
                                EquipmentStateService stateService,
                                UserRepository userRepository,
                                MessageService messageService,
-                               OperationLogService logService) {
+                               OperationLogService logService,
+                               CreditService creditService) {
         this.recordRepository = recordRepository;
         this.applicationRepository = applicationRepository;
         this.returnRecordRepository = returnRecordRepository;
@@ -87,6 +90,7 @@ public class BorrowReturnService {
         this.userRepository = userRepository;
         this.messageService = messageService;
         this.logService = logService;
+        this.creditService = creditService;
     }
 
     /** GET /api/portal/records —— 我的借用记录 */
@@ -125,6 +129,8 @@ public class BorrowReturnService {
             returned.put("id", rr.getId());
             returned.put("returnTime", DateTimeUtil.format(rr.getReturnTime()));
             returned.put("returnUserId", rr.getReturnUserId());
+            returned.put("returnCondition", rr.getReturnCondition());
+            returned.put("returnConditionDesc", rr.getReturnConditionDesc());
             returned.put("verifyUserId", rr.getVerifyUserId());
             returned.put("verifyResult", rr.getVerifyResult());
             returned.put("verifyTime", DateTimeUtil.format(rr.getVerifyTime()));
@@ -164,10 +170,22 @@ public class BorrowReturnService {
                 returnTime = LocalDateTime.now();
             }
 
+            // 归还状态声明：OK=完好 DAMAGE=破损；声明破损时需填写破损描述
+            String returnCondition = ValueUtils.str(body, "returnCondition");
+            if (returnCondition == null || returnCondition.isBlank()) {
+                returnCondition = RecordStatus.VERIFY_OK;
+            }
+            if (!RecordStatus.VERIFY_OK.equals(returnCondition) && !RecordStatus.VERIFY_DAMAGE.equals(returnCondition)) {
+                throw new BizException(PARAM_ERROR_CODE, "归还状态仅支持完好/破损");
+            }
+            String returnConditionDesc = ValueUtils.str(body, "returnConditionDesc");
+
             ReturnRecord returnRecord = new ReturnRecord();
             returnRecord.setBorrowRecordId(id);
             returnRecord.setReturnUserId(userId);
             returnRecord.setReturnTime(returnTime);
+            returnRecord.setReturnCondition(returnCondition);
+            returnRecord.setReturnConditionDesc(returnConditionDesc);
             returnRecord = returnRecordRepository.save(returnRecord);
 
             record.setStatus(RecordStatus.RETURN_VERIFY_PENDING);
@@ -260,6 +278,7 @@ public class BorrowReturnService {
         record.setVerifyUserId(operatorId);
         record.setVerifyTime(now);
         record.setVerifyRemark(ValueUtils.str(body, "verifyRemark"));
+        record.setVerifySource(RecordStatus.VERIFY_SOURCE_MANUAL);
         recordRepository.save(record);
 
         // 回填归还记录验核结果（t_return_record 无 verify_remark 列，备注落在借用记录验核备注上）
@@ -267,6 +286,9 @@ public class BorrowReturnService {
         returnRecord.setVerifyResult(RecordStatus.VERIFY_OK);
         returnRecord.setVerifyTime(now);
         returnRecordRepository.save(returnRecord);
+
+        // 归还声明与验核结果比对：不符则扣除信用分
+        checkCreditMismatch(record, returnRecord, RecordStatus.VERIFY_OK);
 
         // 设备状态自动流转：归还待验核 → 在库（存在其他未归还借用时按聚合规则判定）
         Equipment equipment = equipmentRepository.findById(record.getEquipmentId()).orElse(null);
@@ -308,6 +330,7 @@ public class BorrowReturnService {
         record.setVerifyUserId(operatorId);
         record.setVerifyTime(now);
         record.setVerifyRemark(exceptionDesc);
+        record.setVerifySource(RecordStatus.VERIFY_SOURCE_MANUAL);
         recordRepository.save(record);
 
         returnRecord.setVerifyUserId(operatorId);
@@ -315,6 +338,12 @@ public class BorrowReturnService {
         returnRecord.setVerifyTime(now);
         returnRecord.setExceptionDesc(exceptionDesc);
         returnRecordRepository.save(returnRecord);
+
+        // 归还声明与验核结果比对：不符则扣除信用分
+        checkCreditMismatch(record, returnRecord, verifyResult);
+
+        // 设备损坏/丢失责任扣分（无论归还声明是否诚实，均需扣分）
+        checkCreditDamageOrLost(record, verifyResult);
 
         // 设备状态：损坏 → 维修中（repairFlag=false 需报废）；丢失 → 报废；同步生成维修/报废单据
         Equipment equipment = equipmentRepository.findById(record.getEquipmentId()).orElse(null);
@@ -349,6 +378,146 @@ public class BorrowReturnService {
         data.put("equipmentStatus", equipmentStatus);
         data.put("repairId", repairId);
         return data;
+    }
+
+    /**
+     * 查询指定设备下所有「归还待核验」记录的归还声明，并附上原借用人的姓名与信用分，
+     * 用于 AI 急用归还核验构建上下文（结合归还人背景与归还描述综合评定）。
+     */
+    public List<Map<String, Object>> pendingReturnDeclarations(Long equipmentId) {
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (BorrowRecord record : recordRepository.findByEquipmentIdAndStatus(
+                equipmentId, RecordStatus.RETURN_VERIFY_PENDING)) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("borrowRecordId", record.getId());
+            item.put("userId", record.getUserId());
+            item.put("borrowQuantity", record.getBorrowQuantity());
+            item.put("creditScore", creditService.getCreditScore(record.getUserId()));
+            userRepository.findById(record.getUserId())
+                    .ifPresent(u -> item.put("userName", u.getRealName()));
+            returnRecordRepository.findByBorrowRecordId(record.getId()).ifPresent(rr -> {
+                item.put("returnCondition", rr.getReturnCondition());
+                item.put("returnConditionDesc", rr.getReturnConditionDesc());
+            });
+            list.add(item);
+        }
+        return list;
+    }
+
+    /**
+     * 从指定设备所有「归还待核验」记录中，挑选一台「归还人信用分达标 + 归还声明为完好」的最优记录。
+     * 规则：设备完好（归还声明非破损）且归还人信用分不低于阈值，取信用分最高者；
+     * 信用分相同时取借用记录 ID 最小者以保证稳定。无符合条件的记录时返回 null。
+     */
+    public BorrowRecord pickBestPendingReturn(Long equipmentId, int returnerMinCredit) {
+        BorrowRecord best = null;
+        int bestScore = -1;
+        for (BorrowRecord record : recordRepository.findByEquipmentIdAndStatus(
+                equipmentId, RecordStatus.RETURN_VERIFY_PENDING)) {
+            boolean intact = returnRecordRepository.findByBorrowRecordId(record.getId())
+                    .map(rr -> !"DAMAGE".equals(rr.getReturnCondition()))
+                    .orElse(true);
+            if (!intact) {
+                continue;
+            }
+            int score = creditService.getCreditScore(record.getUserId());
+            if (score < returnerMinCredit) {
+                continue;
+            }
+            if (best == null || score > bestScore
+                    || (score == bestScore && record.getId() < best.getId())) {
+                best = record;
+                bestScore = score;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * AI 急用归还核验通过后，自动验核指定单条「归还待核验」记录，释放指定数量库存：
+     * 释放数量达到该记录借用数量时整条转为 RETURNED（完整验核）；小于时拆分出被释放数量的
+     * RETURNED 记录并扣减原记录数量，其余数量保持待核验。刷新设备状态、通知原借用人。
+     */
+    @Transactional
+    public void autoVerifySinglePendingReturn(Long borrowRecordId, Long operatorId, int releaseQuantity) {
+        BorrowRecord record = recordRepository.findById(borrowRecordId)
+                .orElseThrow(() -> new BizException(NOT_FOUND_CODE, "借用记录不存在"));
+        if (!RecordStatus.RETURN_VERIFY_PENDING.equals(record.getStatus())) {
+            throw new BizException(ILLEGAL_OP_CODE, "该记录当前不是归还待核验状态");
+        }
+        int currentQuantity = record.getBorrowQuantity() == null ? 0 : record.getBorrowQuantity();
+        int release = Math.max(1, Math.min(releaseQuantity, currentQuantity));
+        ReturnRecord returnRecord = returnRecordRepository.findByBorrowRecordId(record.getId()).orElse(null);
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime actualReturnTime = record.getActualReturnTime() != null ? record.getActualReturnTime()
+                : (returnRecord != null ? returnRecord.getReturnTime() : now);
+
+        if (release < currentQuantity) {
+            // 部分释放：拆分出一条「已归还（AI 自动验核）」记录承载被释放数量，原记录扣减数量后保持待核验
+            BorrowRecord released = new BorrowRecord();
+            released.setApplicationId(null);
+            released.setUserId(record.getUserId());
+            released.setEquipmentId(record.getEquipmentId());
+            released.setBorrowQuantity(release);
+            released.setBorrowedTime(record.getBorrowedTime());
+            released.setExpectReturnTime(record.getExpectReturnTime());
+            released.setActualReturnTime(actualReturnTime);
+            released.setStatus(RecordStatus.RETURNED);
+            released.setIsOverdue(record.getIsOverdue() == null ? 0 : record.getIsOverdue());
+            released.setVerifyResult(RecordStatus.VERIFY_OK);
+            released.setVerifyUserId(operatorId);
+            released.setVerifyTime(now);
+            released.setVerifyRemark("AI 急用归还核验通过，自动释放");
+            released.setVerifySource(RecordStatus.VERIFY_SOURCE_URGENT_AI);
+            released = recordRepository.save(released);
+
+            if (returnRecord != null) {
+                ReturnRecord releasedReturn = new ReturnRecord();
+                releasedReturn.setBorrowRecordId(released.getId());
+                releasedReturn.setReturnUserId(returnRecord.getReturnUserId());
+                releasedReturn.setReturnTime(returnRecord.getReturnTime());
+                releasedReturn.setReturnCondition(returnRecord.getReturnCondition());
+                releasedReturn.setReturnConditionDesc(returnRecord.getReturnConditionDesc());
+                releasedReturn.setVerifyUserId(operatorId);
+                releasedReturn.setVerifyResult(RecordStatus.VERIFY_OK);
+                releasedReturn.setVerifyTime(now);
+                returnRecordRepository.save(releasedReturn);
+            }
+
+            record.setBorrowQuantity(currentQuantity - release);
+            recordRepository.save(record);
+        } else {
+            // 完整释放：整条记录转为已归还
+            record.setStatus(RecordStatus.RETURNED);
+            record.setVerifyResult(RecordStatus.VERIFY_OK);
+            record.setVerifyUserId(operatorId);
+            record.setVerifyTime(now);
+            record.setVerifyRemark("AI 急用归还核验通过，自动释放");
+            record.setVerifySource(RecordStatus.VERIFY_SOURCE_URGENT_AI);
+            if (record.getActualReturnTime() == null) {
+                record.setActualReturnTime(actualReturnTime);
+            }
+            recordRepository.save(record);
+
+            if (returnRecord != null) {
+                returnRecord.setVerifyUserId(operatorId);
+                returnRecord.setVerifyResult(RecordStatus.VERIFY_OK);
+                returnRecord.setVerifyTime(now);
+                returnRecordRepository.save(returnRecord);
+            }
+        }
+
+        messageService.send(record.getUserId(), "归还完成通知",
+                "设备「" + equipmentName(record.getEquipmentId()) + "」已有 " + release
+                        + " 台由 AI 急用归还核验通过并完成归还。",
+                MessageType.RETURN_NOTICE);
+
+        Equipment equipment = equipmentRepository.findById(record.getEquipmentId()).orElse(null);
+        if (equipment != null) {
+            stateService.refreshStatus(equipment);
+        }
+        logService.record(operatorId, OperationType.VERIFY, "BORROW_RECORD", record.getEquipmentId(),
+                "AI 急用归还核验通过，释放归还待核验库存 " + release + " 台");
     }
 
     // ==================== 内部方法 ====================
@@ -387,6 +556,58 @@ public class BorrowReturnService {
                 .forEach(admin -> messageService.send(admin.getId(), title, content, msgType));
     }
 
+    /**
+     * 归还声明（是否破损）与管理员验核结果（是否有异常）比对。
+     * 二者不一致（如声明完好但验核损坏/丢失，或声明破损但验核完好）视为失信，扣除用户信用分。
+     */
+    private void checkCreditMismatch(BorrowRecord record, ReturnRecord returnRecord, String verifyResult) {
+        String declared = returnRecord.getReturnCondition();
+        if (declared == null || declared.isBlank()) {
+            declared = RecordStatus.VERIFY_OK;
+        }
+        boolean adminAbnormal = !RecordStatus.VERIFY_OK.equals(verifyResult);
+        boolean userDeclaredDamaged = RecordStatus.VERIFY_DAMAGE.equals(declared);
+        if (adminAbnormal == userDeclaredDamaged) {
+            return;
+        }
+        String reason = adminAbnormal
+                ? "归还声明完好，管理员验核为异常"
+                : "归还声明破损，管理员验核为完好";
+        Integer deductedScore = creditService.recordMismatchDeduction(record.getUserId(), record.getId(), reason);
+        if (deductedScore != null) {
+            messageService.send(record.getUserId(), "信用分扣减通知",
+                    "您对设备「" + equipmentName(record.getEquipmentId()) + "」的归还声明与实际验核结果不符，"
+                            + "已扣除信用分 " + deductedScore + " 分，请诚信归还。",
+                    MessageType.RETURN_NOTICE);
+        }
+    }
+
+    /**
+     * 设备损坏/丢失责任扣分：无论归还声明是否诚实，借用期间设备损坏或丢失均属资产责任事故，
+     * 需扣除对应信用分（损坏 credit_deduct_damage，丢失 credit_deduct_lost）。
+     */
+    private void checkCreditDamageOrLost(BorrowRecord record, String verifyResult) {
+        Integer deductedScore;
+        String desc;
+        if (RecordStatus.VERIFY_LOST.equals(verifyResult)) {
+            deductedScore = creditService.recordLostDeduction(record.getUserId(), record.getId(),
+                    "设备借用期间丢失");
+            desc = "丢失";
+        } else if (RecordStatus.VERIFY_DAMAGE.equals(verifyResult)) {
+            deductedScore = creditService.recordDamageDeduction(record.getUserId(), record.getId(),
+                    "设备借用期间损坏");
+            desc = "损坏";
+        } else {
+            return;
+        }
+        if (deductedScore != null) {
+            messageService.send(record.getUserId(), "信用分扣减通知",
+                    "您借用的设备「" + equipmentName(record.getEquipmentId()) + "」已验核为" + desc
+                            + "，已扣除信用分 " + deductedScore + " 分，请爱护并妥善保管设备。",
+                    MessageType.RETURN_NOTICE);
+        }
+    }
+
     private String equipmentName(Long equipmentId) {
         return equipmentRepository.findById(equipmentId).map(Equipment::getName).orElse(null);
     }
@@ -410,6 +631,14 @@ public class BorrowReturnService {
         map.put("realName", userRepository.findById(record.getUserId())
                 .map(User::getRealName).orElse(null));
         map.put("verifyResult", record.getVerifyResult());
+        map.put("verifySource", record.getVerifySource());
+        map.put("verifyRemark", record.getVerifyRemark());
+
+        // 归还声明状态（是否破损），供管理员验核时与用户声明比对
+        returnRecordRepository.findByBorrowRecordId(record.getId()).ifPresent(rr -> {
+            map.put("returnCondition", rr.getReturnCondition());
+            map.put("returnConditionDesc", rr.getReturnConditionDesc());
+        });
 
         // 关联申请单信息：审批通过时间、审批来源（AI/人工），供验核详情展示 AI 审批标记与日志
         map.put("applicationId", record.getApplicationId());
@@ -418,6 +647,9 @@ public class BorrowReturnService {
         map.put("applicationNo", application != null ? application.getApplicationNo() : null);
         map.put("approveTime", DateTimeUtil.format(application != null ? application.getApproveTime() : null));
         map.put("approveSource", application != null ? application.getApproveSource() : null);
+
+        // 信用分扣分流水（失信/损坏/丢失），供管理员验核详情展示
+        map.put("creditDeductions", creditService.listDeductionsByBorrowRecord(record.getId()));
         return map;
     }
 

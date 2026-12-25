@@ -19,7 +19,7 @@ public class BorrowRecord {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "application_id", nullable = false)
+    @Column(name = "application_id")
     private Long applicationId;
 
     @Column(name = "user_id", nullable = false)
@@ -61,6 +61,9 @@ public class BorrowRecord {
 
     @Column(name = "verify_remark", length = 500)
     private String verifyRemark;
+
+    @Column(name = "verify_source", length = 32)
+    private String verifySource;
 
     @Column(name = "create_time", nullable = false, updatable = false, insertable = false, columnDefinition = "DATETIME default CURRENT_TIMESTAMP")
     private LocalDateTime createTime;

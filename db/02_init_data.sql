@@ -84,7 +84,7 @@ INSERT INTO t_equipment_category (id, parent_id, category_name, sort_no) VALUES
 -- -------------------------------------------------------------
 INSERT INTO t_system_config (config_key, config_value, description) VALUES
   ('remind_days',         '1',     '临期提醒天数 N（默认提前1天）'),
-  ('max_borrow_days',     '30',    '单次最长借用时限（天）'),
+  ('max_borrow_days',     '14',    '单次最长借用时限（天）'),
   ('max_borrow_count',    '5',     '同用户同时借用数量上限'),
   ('overdue_daily_fee',   '0',     '逾期每日费用（0=不收费）'),
   ('default_role',        'USER',  '新注册用户默认角色'),
@@ -95,4 +95,12 @@ INSERT INTO t_system_config (config_key, config_value, description) VALUES
   ('ai_model',            'deepseek-chat', 'AI 模型名称'),
   ('ai_api_key',          '',      'AI 接口密钥（敏感字段，仅管理员配置）'),
   ('ai_auto_approve_enabled', 'false', '是否启用 AI 自动审批（急用临期申请）'),
-  ('ai_auto_approve_minutes', '30', 'AI 自动审批提前触发分钟数（距借用开始时间）');
+  ('ai_auto_approve_minutes', '30', 'AI 自动审批提前触发分钟数（距借用开始时间）'),
+  ('credit_full_score', '100', '信用分基础分（默认100）'),
+  ('credit_deduct_per_overdue', '10', '每次逾期扣分（默认10）'),
+  ('credit_deduct_mismatch', '10', '归还声明与验核不符每次扣分（默认10）'),
+  ('credit_deduct_damage', '20', '设备损坏责任每次扣分（默认20）'),
+  ('credit_deduct_lost', '50', '设备丢失责任每次扣分（默认50）'),
+  ('credit_restore_days', '45', '违规扣分恢复天数（超过该天数自动恢复，记录保留）'),
+  ('urgent_verify_min_credit', '80', '急用归还核验最低信用分（默认80）'),
+  ('urgent_verify_returner_min_credit', '80', '急用归还核验归还人最低信用分（默认80）');

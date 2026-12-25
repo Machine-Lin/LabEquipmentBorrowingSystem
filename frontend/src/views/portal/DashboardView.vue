@@ -114,9 +114,54 @@
               <div class="calendar-cell">
                 <span class="calendar-day">{{ dayNumber(data.day) }}</span>
                 <div class="calendar-items">
-                  <div v-for="name in borrowNamesOn(data.day)" :key="name" class="calendar-item">
-                    {{ name }}
-                  </div>
+                  <el-popover
+                    v-for="name in borrowNamesOn(data.day)"
+                    :key="'b-' + name"
+                    placement="top"
+                    :width="300"
+                    trigger="hover"
+                  >
+                    <template #reference>
+                      <div class="calendar-item calendar-item-borrow">{{ name }}</div>
+                    </template>
+                    <div class="record-detail">
+                      <div
+                        v-for="(it, idx) in borrowDetailsOn(data.day, name)"
+                        :key="idx"
+                        class="detail-block"
+                      >
+                        <div class="detail-row"><span class="detail-label">借用时间</span>{{ it.borrowedTime }}</div>
+                        <div class="detail-row"><span class="detail-label">应还时间</span>{{ it.expectReturnTime }}</div>
+                        <div class="detail-row"><span class="detail-label">实际归还</span>{{ it.actualReturnTime || '-' }}</div>
+                        <div class="detail-row"><span class="detail-label">借用数量</span>{{ it.borrowQuantity }}</div>
+                        <div class="detail-row"><span class="detail-label">状态</span>{{ recordStatusLabel(it.status) }}</div>
+                      </div>
+                    </div>
+                  </el-popover>
+                  <el-popover
+                    v-for="name in returnNamesOn(data.day)"
+                    :key="'r-' + name"
+                    placement="top"
+                    :width="300"
+                    trigger="hover"
+                  >
+                    <template #reference>
+                      <div class="calendar-item calendar-item-return">应还 {{ name }}</div>
+                    </template>
+                    <div class="record-detail">
+                      <div
+                        v-for="(it, idx) in returnDetailsOn(data.day, name)"
+                        :key="idx"
+                        class="detail-block"
+                      >
+                        <div class="detail-row"><span class="detail-label">借用时间</span>{{ it.borrowedTime }}</div>
+                        <div class="detail-row"><span class="detail-label">应还时间</span>{{ it.expectReturnTime }}</div>
+                        <div class="detail-row"><span class="detail-label">实际归还</span>{{ it.actualReturnTime || '-' }}</div>
+                        <div class="detail-row"><span class="detail-label">借用数量</span>{{ it.borrowQuantity }}</div>
+                        <div class="detail-row"><span class="detail-label">状态</span>{{ recordStatusLabel(it.status) }}</div>
+                      </div>
+                    </div>
+                  </el-popover>
                 </div>
               </div>
             </template>
@@ -146,6 +191,7 @@ const overview = ref({})
 const borrowTrend = ref([])
 const hotEquipment = ref([])
 const myBorrowDates = ref([])
+const myReturnDates = ref([])
 const calendarDate = ref(new Date())
 const trendChartRef = ref(null)
 const hotChartRef = ref(null)
@@ -155,17 +201,58 @@ let hotChart = null
 const borrowDateMap = computed(() => {
   const map = {}
   myBorrowDates.value.forEach((item) => {
-    map[item.date] = item.equipmentNames || []
+    map[item.date] = item.items || []
   })
   return map
 })
+
+const returnDateMap = computed(() => {
+  const map = {}
+  myReturnDates.value.forEach((item) => {
+    map[item.date] = item.items || []
+  })
+  return map
+})
+
+const RECORD_STATUS = {
+  BORROWING: '借用中',
+  RETURN_VERIFY_PENDING: '归还待验核',
+  RETURNED: '已归还',
+  ABNORMAL: '异常'
+}
 
 function dayNumber(day) {
   return day ? parseInt(day.split('-')[2], 10) : ''
 }
 
+function uniqueNames(items) {
+  const names = []
+  items.forEach((it) => {
+    if (it.equipmentName && !names.includes(it.equipmentName)) {
+      names.push(it.equipmentName)
+    }
+  })
+  return names
+}
+
 function borrowNamesOn(day) {
-  return borrowDateMap.value[day] || []
+  return uniqueNames(borrowDateMap.value[day] || [])
+}
+
+function returnNamesOn(day) {
+  return uniqueNames(returnDateMap.value[day] || [])
+}
+
+function borrowDetailsOn(day, name) {
+  return (borrowDateMap.value[day] || []).filter((it) => it.equipmentName === name)
+}
+
+function returnDetailsOn(day, name) {
+  return (returnDateMap.value[day] || []).filter((it) => it.equipmentName === name)
+}
+
+function recordStatusLabel(status) {
+  return RECORD_STATUS[status] || status || '-'
 }
 
 async function loadReminders() {
@@ -270,6 +357,7 @@ async function loadBoard() {
     borrowTrend.value = res.data.borrowTrend || []
     hotEquipment.value = res.data.hotEquipment || []
     myBorrowDates.value = res.data.myBorrowDates || []
+    myReturnDates.value = res.data.myReturnDates || []
   } catch (e) {
   } finally {
     await nextTick()
@@ -417,8 +505,6 @@ onUnmounted(() => {
 
 .calendar-item {
   font-size: 11px;
-  color: #34775b;
-  background: #eef4f0;
   border-radius: 3px;
   padding: 0 4px;
   line-height: 18px;
@@ -426,5 +512,38 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
+}
+
+.calendar-item-borrow {
+  color: #34775b;
+  background: #eef4f0;
+}
+
+.calendar-item-return {
+  color: #b3541e;
+  background: #fdf0e6;
+}
+
+.record-detail {
+  font-size: 12px;
+  color: #202522;
+}
+
+.detail-block {
+  padding: 4px 0;
+}
+
+.detail-block + .detail-block {
+  border-top: 1px dashed #e2e6e4;
+}
+
+.detail-row {
+  display: flex;
+  justify-content: space-between;
+  line-height: 20px;
+}
+
+.detail-label {
+  color: #777f7b;
 }
 </style>

@@ -1,7 +1,9 @@
 package com.example.labequipmentborrowingsystem.statistics.service;
 
+import com.example.labequipmentborrowingsystem.borrow.constant.RecordStatus;
 import com.example.labequipmentborrowingsystem.borrow.entity.BorrowRecord;
 import com.example.labequipmentborrowingsystem.borrow.repository.BorrowRecordRepository;
+import com.example.labequipmentborrowingsystem.common.util.DateTimeUtil;
 import com.example.labequipmentborrowingsystem.equipment.entity.Equipment;
 import com.example.labequipmentborrowingsystem.equipment.repository.EquipmentRepository;
 import org.springframework.stereotype.Service;
@@ -42,11 +44,12 @@ public class PortalDashboardService {
         result.put("borrowTrend", borrowTrend());
         result.put("hotEquipment", hotEquipment());
         result.put("myBorrowDates", myBorrowDates(userId));
+        result.put("myReturnDates", myReturnDates(userId));
         return result;
     }
 
     /** 近期借用人数曲线：最近 N 天每日新增借用单数与新增借用人数 */
-    public List<Map<String, Object>> borrowTrend() {
+    private List<Map<String, Object>> borrowTrend() {
         LocalDate end = LocalDate.now();
         LocalDate start = end.minusDays(TREND_DAYS - 1L);
         List<BorrowRecord> records = borrowRecordRepository.findByBorrowedTimeBetween(
@@ -76,7 +79,7 @@ public class PortalDashboardService {
     }
 
     /** 热门设备榜：最近 N 天借用次数最多的前若干台设备 */
-    public List<Map<String, Object>> hotEquipment() {
+    private List<Map<String, Object>> hotEquipment() {
         LocalDate end = LocalDate.now();
         LocalDate start = end.minusDays(HOT_DAYS - 1L);
         List<BorrowRecord> records = borrowRecordRepository.findByBorrowedTimeBetween(
@@ -97,28 +100,65 @@ public class PortalDashboardService {
         return result;
     }
 
-    /** 个人借阅日历：当前用户全部借用记录按借用日期聚合设备名 */
+    /** 个人借阅日历：当前用户全部借用记录按借用日期聚合详情 */
     private List<Map<String, Object>> myBorrowDates(Long userId) {
         List<BorrowRecord> records = borrowRecordRepository.findByUserIdOrderByBorrowedTimeAsc(userId);
-        Map<LocalDate, List<String>> dateNames = new LinkedHashMap<>();
+        Map<LocalDate, List<Map<String, Object>>> dateItems = new LinkedHashMap<>();
         for (BorrowRecord r : records) {
             LocalDate d = r.getBorrowedTime().toLocalDate();
-            String name = equipmentName(r.getEquipmentId());
-            if (name == null) {
+            Map<String, Object> detail = recordDetail(r);
+            if (detail == null) {
                 continue;
             }
-            dateNames.computeIfAbsent(d, k -> new ArrayList<>());
-            if (!dateNames.get(d).contains(name)) {
-                dateNames.get(d).add(name);
-            }
+            dateItems.computeIfAbsent(d, k -> new ArrayList<>()).add(detail);
         }
+        return toDateList(dateItems);
+    }
+
+    /** 个人借阅日历：当前用户尚未归还的借用记录按应还日期聚合详情 */
+    private List<Map<String, Object>> myReturnDates(Long userId) {
+        List<BorrowRecord> records = borrowRecordRepository.findByUserIdAndStatusIn(
+                userId, List.of(RecordStatus.BORROWING, RecordStatus.RETURN_VERIFY_PENDING));
+        Map<LocalDate, List<Map<String, Object>>> dateItems = new LinkedHashMap<>();
+        for (BorrowRecord r : records) {
+            if (r.getExpectReturnTime() == null) {
+                continue;
+            }
+            LocalDate d = r.getExpectReturnTime().toLocalDate();
+            Map<String, Object> detail = recordDetail(r);
+            if (detail == null) {
+                continue;
+            }
+            dateItems.computeIfAbsent(d, k -> new ArrayList<>()).add(detail);
+        }
+        return toDateList(dateItems);
+    }
+
+    /** 单条借用记录的日历详情，用于悬停展示 */
+    private Map<String, Object> recordDetail(BorrowRecord r) {
+        String name = equipmentName(r.getEquipmentId());
+        if (name == null) {
+            return null;
+        }
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("equipmentName", name);
+        detail.put("borrowQuantity", r.getBorrowQuantity());
+        detail.put("borrowedTime", DateTimeUtil.format(r.getBorrowedTime()));
+        detail.put("expectReturnTime", DateTimeUtil.format(r.getExpectReturnTime()));
+        detail.put("actualReturnTime", DateTimeUtil.format(r.getActualReturnTime()));
+        detail.put("status", r.getStatus());
+        return detail;
+    }
+
+    /** 将日期 → 详情列表 转为按日期升序的列表 */
+    private List<Map<String, Object>> toDateList(Map<LocalDate, List<Map<String, Object>>> dateItems) {
         List<Map<String, Object>> result = new ArrayList<>();
-        dateNames.entrySet().stream()
+        dateItems.entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
                 .forEach(e -> {
                     Map<String, Object> item = new LinkedHashMap<>();
                     item.put("date", e.getKey().toString());
-                    item.put("equipmentNames", e.getValue());
+                    item.put("items", e.getValue());
                     result.add(item);
                 });
         return result;

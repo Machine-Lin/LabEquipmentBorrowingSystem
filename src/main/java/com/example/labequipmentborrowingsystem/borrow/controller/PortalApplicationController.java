@@ -42,6 +42,14 @@ public class PortalApplicationController {
         return R.ok(applicationService.submitApplication(userId, id));
     }
 
+    @PostMapping("/urgent")
+    @PreAuthorize("hasAuthority('borrow:create')")
+    public R<Map<String, Object>> urgentApply(@RequestBody Map<String, Object> body,
+                                              @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+        Long userId = SecurityUtils.requireCurrentUserId();
+        return R.ok(applicationService.urgentApply(userId, body, idempotencyKey));
+    }
+
     @PostMapping("/{id}/cancel")
     @PreAuthorize("hasAuthority('borrow:cancel')")
     public R<Void> cancelApplication(@PathVariable Long id) {
@@ -55,6 +63,12 @@ public class PortalApplicationController {
     public R<PageResult<Map<String, Object>>> pageMyApplications(@RequestParam Map<String, Object> query) {
         Long userId = SecurityUtils.requireCurrentUserId();
         return R.ok(applicationService.pageMyApplications(userId, query));
+    }
+
+    @GetMapping("/borrow-rule")
+    @PreAuthorize("hasAuthority('borrow:create')")
+    public R<Map<String, Object>> borrowRule() {
+        return R.ok(applicationService.borrowRule());
     }
 
     @GetMapping("/{id}")

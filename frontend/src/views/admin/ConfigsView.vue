@@ -99,6 +99,38 @@
           <el-input-number v-model="form.aiAutoApproveMinutes" :min="1" :max="120" style="width: 200px" />
           <div class="form-tip">距借用开始时间该分钟数内仍未审批的申请触发 AI 自动审批。</div>
         </el-form-item>
+
+        <el-divider content-position="left">信用分规则</el-divider>
+        <el-form-item label="信用分基础分">
+          <el-input-number v-model="form.creditFullScore" :min="1" :max="1000" style="width: 200px" />
+          <div class="form-tip">新用户初始信用分，也是计算当前信用分的满分基准。</div>
+        </el-form-item>
+        <el-form-item label="每次逾期扣分">
+          <el-input-number v-model="form.creditDeductPerOverdue" :min="1" :max="100" style="width: 200px" />
+          <div class="form-tip">信用分 = 基础分 - 历史逾期次数 × 每次逾期扣分（下限 0）。</div>
+        </el-form-item>
+        <el-form-item label="归还声明与验核不符扣分">
+          <el-input-number v-model="form.creditDeductMismatch" :min="1" :max="100" style="width: 200px" />
+          <div class="form-tip">用户归还声明（是否破损）与管理员验核结果不符时，单次扣减的信用分。</div>
+        </el-form-item>
+        <el-form-item label="设备损坏责任扣分">
+          <el-input-number v-model="form.creditDeductDamage" :min="1" :max="100" style="width: 200px" />
+          <div class="form-tip">借用期间设备验核为损坏时，单次扣减的信用分（无论归还声明是否诚实）。</div>
+        </el-form-item>
+        <el-form-item label="设备丢失责任扣分">
+          <el-input-number v-model="form.creditDeductLost" :min="1" :max="100" style="width: 200px" />
+          <div class="form-tip">借用期间设备验核为丢失时，单次扣减的信用分（无论归还声明是否诚实）。</div>
+        </el-form-item>
+
+        <el-divider content-position="left">AI 急用归还核验</el-divider>
+        <el-form-item label="急用核验最低信用分">
+          <el-input-number v-model="form.urgentVerifyMinCredit" :min="0" :max="1000" style="width: 200px" />
+          <div class="form-tip">设备全部归还待核验时发起急用申请，申请人信用分低于该值时 AI 核验不予放行。</div>
+        </el-form-item>
+        <el-form-item label="急用归还人最低信用分">
+          <el-input-number v-model="form.urgentVerifyReturnerMinCredit" :min="0" :max="1000" style="width: 200px" />
+          <div class="form-tip">急用核验时，仅允许从「归还声明完好且原归还人信用分不低于该值」的归还待核验记录中挑选一台释放。</div>
+        </el-form-item>
       </el-form>
     </el-card>
   </div>
@@ -123,7 +155,14 @@ const form = reactive({
   aiModel: 'deepseek-chat',
   aiApiKey: '',
   aiAutoApproveEnabled: false,
-  aiAutoApproveMinutes: 30
+  aiAutoApproveMinutes: 30,
+  creditFullScore: 100,
+  creditDeductPerOverdue: 10,
+  creditDeductMismatch: 10,
+  creditDeductDamage: 20,
+  creditDeductLost: 50,
+  urgentVerifyMinCredit: 80,
+  urgentVerifyReturnerMinCredit: 80
 })
 
 const STRING_KEYS = ['defaultRole', 'overdueCheckTime', 'aiBaseUrl', 'aiModel', 'aiApiKey']

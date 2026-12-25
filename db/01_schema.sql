@@ -149,6 +149,7 @@ CREATE TABLE t_borrow_application (
   expect_start_time DATETIME     NOT NULL COMMENT '预计开始时间',
   expect_end_time   DATETIME     NOT NULL COMMENT '预计结束时间（应还时间）',
   purpose           VARCHAR(500) NOT NULL COMMENT '用途说明',
+  is_urgent         TINYINT      NOT NULL DEFAULT 0 COMMENT '是否急用申请：0普通 1急用（审批通过时需先释放归还待核验库存）',
   status            VARCHAR(32)  NOT NULL DEFAULT 'DRAFT' COMMENT '状态：DRAFT草稿 PENDING待审批 APPROVED已通过 REJECTED已驳回 CANCELLED已取消',
   approver_id       BIGINT       NULL COMMENT '审批人 ID（FK→t_user，逻辑外键）',
   approve_time      DATETIME     NULL COMMENT '审批时间',
@@ -174,7 +175,7 @@ CREATE TABLE t_borrow_application (
 DROP TABLE IF EXISTS t_borrow_record;
 CREATE TABLE t_borrow_record (
   id                 BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
-  application_id     BIGINT       NOT NULL COMMENT '申请单 ID（FK→t_borrow_application，唯一）',
+  application_id     BIGINT       NULL COMMENT '申请单 ID（FK→t_borrow_application，唯一；急用部分释放产生的拆分记录可为空）',
   user_id            BIGINT       NOT NULL COMMENT '借用人 ID（FK→t_user，逻辑外键）',
   equipment_id       BIGINT       NOT NULL COMMENT '设备 ID（FK→t_equipment，逻辑外键）',
   borrow_quantity    INT          NOT NULL DEFAULT 1 COMMENT '借用数量',
@@ -188,6 +189,7 @@ CREATE TABLE t_borrow_record (
   verify_user_id     BIGINT       NULL COMMENT '验核人 ID（FK→t_user，逻辑外键）',
   verify_time        DATETIME     NULL COMMENT '验核时间',
   verify_remark      VARCHAR(500) NULL COMMENT '验核备注',
+  verify_source      VARCHAR(32)  NULL COMMENT '验核来源：URGENT_AI急用申请AI自动归还借出 MANUAL人工验核',
   create_time        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   update_time        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (id),
@@ -207,6 +209,8 @@ CREATE TABLE t_return_record (
   borrow_record_id BIGINT       NOT NULL COMMENT '借用记录 ID（FK→t_borrow_record，逻辑外键）',
   return_user_id   BIGINT       NOT NULL COMMENT '归还登记人 ID（FK→t_user，逻辑外键）',
   return_time      DATETIME     NOT NULL COMMENT '归还登记时间（发起归还时写入）',
+  return_condition      VARCHAR(32)  NULL COMMENT '归还状态声明：OK完好 DAMAGE破损（用户发起归还时填写）',
+  return_condition_desc VARCHAR(500) NULL COMMENT '破损描述（声明破损时填写）',
   verify_user_id   BIGINT       NULL COMMENT '验核人 ID（FK→t_user，逻辑外键）',
   verify_result    VARCHAR(32)  NULL COMMENT '验核结果：OK/DAMAGE/LOST',
   verify_time      DATETIME     NULL COMMENT '验核时间',
@@ -300,3 +304,22 @@ CREATE TABLE t_system_config (
   PRIMARY KEY (id),
   UNIQUE KEY uk_config_key (config_key)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '系统参数配置表';
+
+-- -------------------------------------------------------------
+-- 16. t_credit_deduction 信用分扣分记录表（信用分体系）
+--     记录失信（归还声明与验核不符）、设备损坏、设备丢失等行为的扣分事件，
+--     与逾期扣分共同构成用户当前信用分的扣减来源。
+-- -------------------------------------------------------------
+DROP TABLE IF EXISTS t_credit_deduction;
+CREATE TABLE t_credit_deduction (
+  id               BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+  user_id          BIGINT       NOT NULL COMMENT '被扣分用户 ID（FK→t_user，逻辑外键）',
+  borrow_record_id BIGINT       NOT NULL COMMENT '来源借用记录 ID（FK→t_borrow_record，逻辑外键）',
+  deduction_type   VARCHAR(32)  NOT NULL COMMENT '扣分类型：MISMATCH 失信声明不符 / DAMAGE 设备损坏 / LOST 设备丢失',
+  deduction_score  INT          NOT NULL COMMENT '本次扣分数值',
+  reason           VARCHAR(255) NOT NULL COMMENT '扣分原因',
+  create_time      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '扣分时间',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_deduction_borrow_type (borrow_record_id, deduction_type),
+  KEY idx_deduction_user (user_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '信用分扣分记录表';

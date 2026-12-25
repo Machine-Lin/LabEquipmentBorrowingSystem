@@ -2,6 +2,7 @@ package com.example.labequipmentborrowingsystem.system.service;
 
 import com.example.labequipmentborrowingsystem.common.constant.ConfigKeys;
 import com.example.labequipmentborrowingsystem.common.exception.BizException;
+import com.example.labequipmentborrowingsystem.credit.service.CreditService;
 import com.example.labequipmentborrowingsystem.system.entity.SystemConfig;
 import com.example.labequipmentborrowingsystem.system.repository.SystemConfigRepository;
 import org.springframework.stereotype.Service;
@@ -28,12 +29,20 @@ public class SystemConfigService {
     private static final Set<String> SECRET_KEYS = Set.of(ConfigKeys.AI_API_KEY);
 
     /** 配置默认值兜底：数据库无值或未配置时返回，避免前端空值覆盖 */
-    private static final Map<String, String> DEFAULTS = Map.of(
-            ConfigKeys.AI_ENABLED, "false",
-            ConfigKeys.AI_BASE_URL, "https://api.deepseek.com/v1",
-            ConfigKeys.AI_MODEL, "deepseek-chat",
-            ConfigKeys.AI_AUTO_APPROVE_ENABLED, "false",
-            ConfigKeys.AI_AUTO_APPROVE_MINUTES, "30"
+    private static final Map<String, String> DEFAULTS = Map.ofEntries(
+            Map.entry(ConfigKeys.AI_ENABLED, "false"),
+            Map.entry(ConfigKeys.AI_BASE_URL, "https://api.deepseek.com/v1"),
+            Map.entry(ConfigKeys.AI_MODEL, "deepseek-chat"),
+            Map.entry(ConfigKeys.AI_AUTO_APPROVE_ENABLED, "false"),
+            Map.entry(ConfigKeys.AI_AUTO_APPROVE_MINUTES, "30"),
+            Map.entry(ConfigKeys.CREDIT_FULL_SCORE, String.valueOf(CreditService.DEFAULT_FULL_SCORE)),
+            Map.entry(ConfigKeys.CREDIT_DEDUCT_PER_OVERDUE, String.valueOf(CreditService.DEFAULT_DEDUCT_PER_OVERDUE)),
+            Map.entry(ConfigKeys.CREDIT_DEDUCT_MISMATCH, String.valueOf(CreditService.DEFAULT_DEDUCT_MISMATCH)),
+            Map.entry(ConfigKeys.CREDIT_DEDUCT_DAMAGE, String.valueOf(CreditService.DEFAULT_DEDUCT_DAMAGE)),
+            Map.entry(ConfigKeys.CREDIT_DEDUCT_LOST, String.valueOf(CreditService.DEFAULT_DEDUCT_LOST)),
+            Map.entry(ConfigKeys.CREDIT_RESTORE_DAYS, String.valueOf(CreditService.DEFAULT_RESTORE_DAYS)),
+            Map.entry(ConfigKeys.URGENT_VERIFY_MIN_CREDIT, "80"),
+            Map.entry(ConfigKeys.URGENT_VERIFY_RETURNER_MIN_CREDIT, "80")
     );
 
     static {
@@ -50,6 +59,14 @@ public class SystemConfigService {
         ALIASES.put("aiApiKey", ConfigKeys.AI_API_KEY);
         ALIASES.put("aiAutoApproveEnabled", ConfigKeys.AI_AUTO_APPROVE_ENABLED);
         ALIASES.put("aiAutoApproveMinutes", ConfigKeys.AI_AUTO_APPROVE_MINUTES);
+        ALIASES.put("creditFullScore", ConfigKeys.CREDIT_FULL_SCORE);
+        ALIASES.put("creditDeductPerOverdue", ConfigKeys.CREDIT_DEDUCT_PER_OVERDUE);
+        ALIASES.put("creditDeductMismatch", ConfigKeys.CREDIT_DEDUCT_MISMATCH);
+        ALIASES.put("creditDeductDamage", ConfigKeys.CREDIT_DEDUCT_DAMAGE);
+        ALIASES.put("creditDeductLost", ConfigKeys.CREDIT_DEDUCT_LOST);
+        ALIASES.put("creditRestoreDays", ConfigKeys.CREDIT_RESTORE_DAYS);
+        ALIASES.put("urgentVerifyMinCredit", ConfigKeys.URGENT_VERIFY_MIN_CREDIT);
+        ALIASES.put("urgentVerifyReturnerMinCredit", ConfigKeys.URGENT_VERIFY_RETURNER_MIN_CREDIT);
     }
 
     private final SystemConfigRepository configRepository;

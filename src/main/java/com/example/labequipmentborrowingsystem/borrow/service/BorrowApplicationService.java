@@ -15,6 +15,7 @@ import com.example.labequipmentborrowingsystem.common.model.PageResult;
 import com.example.labequipmentborrowingsystem.common.util.DateTimeUtil;
 import com.example.labequipmentborrowingsystem.common.util.IdempotencyGuard;
 import com.example.labequipmentborrowingsystem.common.util.ValueUtils;
+import com.example.labequipmentborrowingsystem.credit.service.CreditService;
 import com.example.labequipmentborrowingsystem.equipment.constant.EquipmentStatus;
 import com.example.labequipmentborrowingsystem.equipment.entity.Equipment;
 import com.example.labequipmentborrowingsystem.equipment.repository.EquipmentRepository;
@@ -56,6 +57,7 @@ public class BorrowApplicationService {
     private static final int QUANTITY_EXCEED = 4092;
     private static final int DUPLICATE_SUBMIT = 4093;
     private static final int BORROW_LIMIT = 4094;
+    private static final int URGENT_VERIFY_FAILED = 4095;
     private static final int APPLICATION_STATE_CONFLICT = 1202;
     private static final int REJECT_REMARK_REQUIRED = 1203;
     private static final DateTimeFormatter NO_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
@@ -73,6 +75,8 @@ public class BorrowApplicationService {
     private final OperationLogService logService;
     private final UserRepository userRepository;
     private final AiApprovalService aiApprovalService;
+    private final CreditService creditService;
+    private final BorrowReturnService returnService;
 
     public BorrowApplicationService(BorrowApplicationRepository applicationRepository,
                                     BorrowRecordRepository recordRepository,
@@ -82,7 +86,9 @@ public class BorrowApplicationService {
                                     MessageService messageService,
                                     OperationLogService logService,
                                     UserRepository userRepository,
-                                    AiApprovalService aiApprovalService) {
+                                    AiApprovalService aiApprovalService,
+                                    CreditService creditService,
+                                    BorrowReturnService returnService) {
         this.applicationRepository = applicationRepository;
         this.recordRepository = recordRepository;
         this.equipmentRepository = equipmentRepository;
@@ -92,6 +98,8 @@ public class BorrowApplicationService {
         this.logService = logService;
         this.userRepository = userRepository;
         this.aiApprovalService = aiApprovalService;
+        this.creditService = creditService;
+        this.returnService = returnService;
     }
 
     /** POST /api/portal/applications —— 创建申请（草稿） */
@@ -187,6 +195,98 @@ public class BorrowApplicationService {
                 "取消申请：" + application.getApplicationNo());
     }
 
+    /**
+     * POST /api/portal/applications/urgent —— 急用借用申请。
+     * 触发条件：设备全部处于「归还待核验」、无在库可用库存。流程：
+     * 锁定设备 → 收集归还待核验记录（含归还人背景） → AI 结合申请人信息与信用分、归还人信用与归还描述评定 →
+     * 通过后创建并提交急用申请（标记 is_urgent=1，此时不释放库存） →
+     * 若满足 AI 自动审批触发条件（预计开始时间 ≤ 当前时间 + N 分钟）则自动审批借出，
+     * 否则仅提交申请等待人工审批或定时任务进入窗口后自动审批。
+     * 归还待核验库存的释放统一延迟到审批通过时执行，保证「可借依旧为 0、归还待核验 -1」，避免可借 +1 错账。
+     */
+    @Transactional
+    public Map<String, Object> urgentApply(Long userId, Map<String, Object> body, String idempotencyKey) {
+        String guardKey = idempotencyKey != null && !idempotencyKey.isBlank()
+                ? "urgent:" + idempotencyKey : "urgent:" + userId + ":" + LocalDateTime.now().format(NO_FORMATTER);
+        if (!IdempotencyGuard.tryAcquire(guardKey)) {
+            throw new BizException(DUPLICATE_SUBMIT, "重复提交，请勿重复操作");
+        }
+        try {
+            Long equipmentId = ValueUtils.longOf(body, "equipmentId");
+            if (equipmentId == null) {
+                throw new BizException(PARAM_ERROR_CODE, "缺少设备");
+            }
+            // 悲观锁锁定设备行，防并发超卖/重复释放
+            Equipment equipment = equipmentRepository.findWithLockById(equipmentId)
+                    .filter(e -> e.getDeleted() == null || e.getDeleted() == 0)
+                    .orElseThrow(() -> new BizException(DEVICE_NOT_BORROWABLE, "设备当前不可借"));
+            String stored = equipment.getStatus();
+            if (EquipmentStatus.REPAIRING.equals(stored)
+                    || EquipmentStatus.MAINTENANCE.equals(stored)
+                    || EquipmentStatus.SCRAPPED.equals(stored)) {
+                throw new BizException(DEVICE_NOT_BORROWABLE, "设备当前不可借");
+            }
+            if (stateService.availableQuantity(equipment) > 0) {
+                throw new BizException(ILLEGAL_OP_CODE, "设备仍有可用库存，请直接提交借用申请");
+            }
+            if (!recordRepository.findByEquipmentIdAndStatus(equipmentId, RecordStatus.BORROWING).isEmpty()) {
+                throw new BizException(ILLEGAL_OP_CODE, "设备仍存在借用中记录，不满足全部归还待核验条件");
+            }
+            List<Map<String, Object>> declarations = returnService.pendingReturnDeclarations(equipmentId);
+            if (declarations.isEmpty()) {
+                throw new BizException(ILLEGAL_OP_CODE, "当前无归还待核验记录，无法发起急用");
+            }
+
+            // 组装 AI 急用归还核验上下文：申请人个人信息与信用分 + 归还待核验记录（含归还人背景）
+            int returnerMinCredit = configService.getInt(ConfigKeys.URGENT_VERIFY_RETURNER_MIN_CREDIT, 80);
+            Map<String, Object> ctx = new LinkedHashMap<>();
+            ctx.put("applicantName", userRepository.findById(userId).map(User::getRealName).orElse(""));
+            ctx.put("creditScore", creditService.getCreditScore(userId));
+            ctx.put("minCredit", configService.getInt(ConfigKeys.URGENT_VERIFY_MIN_CREDIT, 80));
+            ctx.put("returnerMinCredit", returnerMinCredit);
+            ctx.put("returnDeclarations", declarations);
+            Map<String, Object> evaluation = aiApprovalService.verifyReturnUrgent(ctx);
+            if (!Boolean.TRUE.equals(evaluation.get("pass"))) {
+                throw new BizException(URGENT_VERIFY_FAILED, "急用归还核验未通过：" + evaluation.get("reason"));
+            }
+
+            // 急用申请：AI 归还核验通过，先创建待审批申请（此处不释放归还待核验库存）。
+            // 库存释放延迟到审批通过时执行，避免「仅提交申请」阶段归还待核验库存被释放后
+            // 以「可借 +1」状态暴露，导致可借数量错账。
+            BorrowApplication application = buildApplication(userId, body, true);
+            application.setIsUrgent(1);
+            application = applicationRepository.save(application);
+            application.setStatus(ApplicationStatus.PENDING);
+            applicationRepository.save(application);
+            logService.record(userId, OperationType.SUBMIT, "BORROW_APPLICATION", application.getId(),
+                    "提交急用申请：" + application.getApplicationNo());
+
+            // 符合 AI 自动审批触发条件（距预计开始时间 ≤ N 分钟）时立即自动审批借出；
+            // 否则仅提交申请，等待管理员人工审批或定时任务在进入窗口后自动审批。
+            BorrowRecord record = null;
+            if (shouldAutoApproveOnSubmit(application)) {
+                record = approveCore(application, OperationLogService.SYSTEM_USER_ID,
+                        "AI 急用归还核验通过，自动借出：" + evaluation.get("reason"),
+                        APPROVE_SOURCE_AI, OperationType.AI_APPROVE,
+                        "AI 急用归还核验通过，自动借出：" + application.getApplicationNo());
+            } else {
+                notifyAdmins("新的急用借用申请待审批",
+                        "用户提交了急用借用申请 " + application.getApplicationNo() + "，请及时审批。");
+            }
+
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("urgent", true);
+            data.put("applicationId", application.getId());
+            data.put("applicationNo", application.getApplicationNo());
+            data.put("status", application.getStatus());
+            data.put("borrowRecordId", record != null ? record.getId() : null);
+            data.put("verifySuggestion", evaluation.get("suggestion"));
+            return data;
+        } finally {
+            IdempotencyGuard.release(guardKey);
+        }
+    }
+
     /** GET /api/portal/applications —— 我的申请列表 */
     public PageResult<Map<String, Object>> pageMyApplications(Long userId, Map<String, Object> query) {
         Integer page = ValueUtils.intOf(query, "page", 1);
@@ -264,6 +364,15 @@ public class BorrowApplicationService {
         if (application == null || !ApplicationStatus.PENDING.equals(application.getStatus())) {
             return;
         }
+        // 急用申请已通过 AI 归还核验，进入自动审批窗口后直接释放归还待核验库存并借出；
+        // 不走标准审批评估（此时库存尚未释放，标准评估会因可用库存不足而误判）。
+        if (isUrgentApplication(application)) {
+            approveCore(application, OperationLogService.SYSTEM_USER_ID,
+                    "AI 急用归还核验通过，自动借出",
+                    APPROVE_SOURCE_AI, OperationType.AI_APPROVE,
+                    "AI 急用自动审批通过：" + application.getApplicationNo());
+            return;
+        }
         Map<String, Object> evaluation = aiApprovalService.autoEvaluate(buildAiContext(application));
         boolean normal = Boolean.TRUE.equals(evaluation.get("normal"));
         application.setSummary((String) evaluation.get("suggestion"));
@@ -308,6 +417,11 @@ public class BorrowApplicationService {
         // 悲观锁锁定设备行，防并发超卖
         Equipment equipment = equipmentRepository.findWithLockById(application.getEquipmentId())
                 .orElseThrow(() -> new BizException(DEVICE_NOT_BORROWABLE, "设备当前不可借"));
+        // 急用申请：审批通过时先释放归还待核验库存，使释放的库存落到急用申请人名下，
+        // 保证「可借依旧为 0、归还待核验 -1」，避免出现可借 +1 的错账。
+        if (isUrgentApplication(application)) {
+            releaseUrgentPendingStock(equipment, application.getBorrowQuantity(), approverId);
+        }
         checkBorrowable(equipment);
         if (application.getBorrowQuantity() > stateService.availableQuantity(equipment)) {
             throw new BizException(QUANTITY_EXCEED, "借用数量超过库存");
@@ -415,8 +529,8 @@ public class BorrowApplicationService {
         Map<String, Object> ctx = new LinkedHashMap<>();
         ctx.put("applicationNo", application.getApplicationNo());
         ctx.put("userName", user != null ? user.getRealName() : null);
-        ctx.put("creditScore", user != null ? user.getCreditScore() : 100);
-        ctx.put("overdueCount", recordRepository.countByUserIdAndIsOverdue(application.getUserId(), 1));
+        ctx.put("creditScore", creditService.getCreditScore(application.getUserId()));
+        ctx.put("overdueCount", creditService.overdueCount(application.getUserId()));
         ctx.put("borrowCount", recordRepository.countByUserId(application.getUserId()));
         ctx.put("equipmentName", equipment != null ? equipment.getName() : null);
         ctx.put("equipmentStatus", equipment != null ? equipment.getStatus() : null);
@@ -428,20 +542,49 @@ public class BorrowApplicationService {
         return ctx;
     }
 
+    /** 是否为急用申请（审批通过时需先释放归还待核验库存） */
+    private boolean isUrgentApplication(BorrowApplication application) {
+        return application.getIsUrgent() != null && application.getIsUrgent() == 1;
+    }
+
+    /** 急用申请审批通过时，释放「借用数量」对应的归还待核验库存 */
+    private void releaseUrgentPendingStock(Equipment equipment, int borrowQuantity, Long operatorId) {
+        int returnerMinCredit = configService.getInt(ConfigKeys.URGENT_VERIFY_RETURNER_MIN_CREDIT, 80);
+        int released = 0;
+        while (released < borrowQuantity) {
+            BorrowRecord picked = returnService.pickBestPendingReturn(equipment.getId(), returnerMinCredit);
+            if (picked == null) {
+                throw new BizException(URGENT_VERIFY_FAILED, "可释放的归还待核验库存不足，无法完成急用借出");
+            }
+            int need = borrowQuantity - released;
+            int pickedQuantity = picked.getBorrowQuantity() == null ? 0 : picked.getBorrowQuantity();
+            returnService.autoVerifySinglePendingReturn(picked.getId(), operatorId, need);
+            released += Math.min(need, pickedQuantity);
+        }
+    }
+
     // ==================== 内部方法 ====================
 
     private BorrowApplication buildApplication(Long userId, Map<String, Object> body) {
+        return buildApplication(userId, body, false);
+    }
+
+    private BorrowApplication buildApplication(Long userId, Map<String, Object> body, boolean skipStockCheck) {
         BorrowApplication application = new BorrowApplication();
         application.setUserId(userId);
         application.setPurpose("");
         // 先构造再填充，校验通过后生成申请单号
-        applyBody(application, userId, body);
+        applyBody(application, userId, body, skipStockCheck);
         application.setApplicationNo(generateApplicationNo());
         application.setStatus(ApplicationStatus.DRAFT);
         return application;
     }
 
     private void applyBody(BorrowApplication application, Long userId, Map<String, Object> body) {
+        applyBody(application, userId, body, false);
+    }
+
+    private void applyBody(BorrowApplication application, Long userId, Map<String, Object> body, boolean skipStockCheck) {
         Long equipmentId = ValueUtils.longOf(body, "equipmentId");
         Integer borrowQuantity = ValueUtils.intOf(body, "borrowQuantity", null);
         String start = ValueUtils.str(body, "expectStartTime");
@@ -466,9 +609,13 @@ public class BorrowApplicationService {
         Equipment equipment = equipmentRepository.findById(equipmentId)
                 .filter(e -> e.getDeleted() == null || e.getDeleted() == 0)
                 .orElseThrow(() -> new BizException(DEVICE_NOT_BORROWABLE, "设备当前不可借"));
-        checkBorrowable(equipment);
-        if (borrowQuantity > stateService.availableQuantity(equipment)) {
-            throw new BizException(QUANTITY_EXCEED, "借用数量超过库存");
+        // 急用申请跳过可用库存校验：归还待核验库存尚未释放，可用库存为 0，
+        // 库存校验延迟到审批通过（释放归还待核验库存）后执行。
+        if (!skipStockCheck) {
+            checkBorrowable(equipment);
+            if (borrowQuantity > stateService.availableQuantity(equipment)) {
+                throw new BizException(QUANTITY_EXCEED, "借用数量超过库存");
+            }
         }
         checkBorrowLimit(userId, endTime, startTime);
 
@@ -495,10 +642,11 @@ public class BorrowApplicationService {
     /** 借用限制：同时借用数量上限（max_borrow_count）与单次时限（max_borrow_days） */
     private void checkBorrowLimit(Long userId, LocalDateTime endTime, LocalDateTime startTime) {
         int maxCount = configService.getInt(ConfigKeys.MAX_BORROW_COUNT, 5);
+        // 同时借用数量 = 借用中记录 + 待审批申请。归还待核验表示用户已归还（等待管理员验核），
+        // 不再占用「同时借用」额度，避免急用场景下已归还设备仍占用额度导致误判超上限。
         long activeBorrowing = recordRepository.findByUserIdAndStatusIn(
-                        userId, List.of(RecordStatus.BORROWING, RecordStatus.RETURN_VERIFY_PENDING))
+                        userId, List.of(RecordStatus.BORROWING))
                 .stream().filter(r -> r.getBorrowQuantity() != null).count();
-        // 在借数量（借用中/归还待验核）与待审批申请数量合计，判定是否超出上限
         long pendingCount = applicationRepository.findAll(
                         (Specification<BorrowApplication>) (root, criteria, cb) -> cb.and(
                                 cb.equal(root.get("userId"), userId),
@@ -507,12 +655,19 @@ public class BorrowApplicationService {
         if (activeBorrowing + pendingCount >= maxCount) {
             throw new BizException(BORROW_LIMIT, "超出同时借用数量上限");
         }
-        int maxDays = configService.getInt(ConfigKeys.MAX_BORROW_DAYS, 30);
-        long days = java.time.temporal.ChronoUnit.DAYS.between(
-                startTime.toLocalDate(), endTime.toLocalDate());
-        if (days > maxDays) {
-            throw new BizException(BORROW_LIMIT, "单次借用时长超出上限");
+        int maxDays = configService.getInt(ConfigKeys.MAX_BORROW_DAYS, 14);
+        // 精确到时分秒：结束时间不得晚于「开始时间 + 最长借用天数」
+        if (endTime.isAfter(startTime.plusDays(maxDays))) {
+            throw new BizException(BORROW_LIMIT, "单次借用时长超出上限（最长 " + maxDays + " 天）");
         }
+    }
+
+    /** 借用规则：返回用户端可借时长/数量上限，供前端做日期高亮与超时提示 */
+    public Map<String, Object> borrowRule() {
+        Map<String, Object> rule = new LinkedHashMap<>();
+        rule.put("maxBorrowDays", configService.getInt(ConfigKeys.MAX_BORROW_DAYS, 14));
+        rule.put("maxBorrowCount", configService.getInt(ConfigKeys.MAX_BORROW_COUNT, 5));
+        return rule;
     }
 
     private String generateApplicationNo() {

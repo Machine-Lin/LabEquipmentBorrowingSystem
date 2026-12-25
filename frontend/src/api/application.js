@@ -12,9 +12,17 @@ export const updateApplication = (id, data) => request.put(`/portal/applications
 export const submitApplication = (id) =>
   request.post(`/portal/applications/${id}/submit`, null, { timeout: 60000 })
 export const cancelApplication = (id) => request.post(`/portal/applications/${id}/cancel`)
+// 急用借用申请：AI 归还核验可能调用大模型，放宽超时时间
+export const urgentApply = (data) =>
+  request.post('/portal/applications/urgent', data, {
+    headers: { 'Idempotency-Key': genIdempotencyKey() },
+    timeout: 60000
+  })
 
 export const getMyApplications = (params) => request.get('/portal/applications', { params })
 export const getMyApplicationDetail = (id) => request.get(`/portal/applications/${id}`)
+// 借用规则（最长借用天数等），用于前端日期高亮与超时提示
+export const getBorrowRule = () => request.get('/portal/applications/borrow-rule')
 
 export const getAdminApplications = (params) => request.get('/admin/applications', { params })
 export const approveApplication = (id, data) =>

@@ -2,6 +2,7 @@ package com.example.labequipmentborrowingsystem.user.controller;
 
 import com.example.labequipmentborrowingsystem.common.model.PageResult;
 import com.example.labequipmentborrowingsystem.common.result.R;
+import com.example.labequipmentborrowingsystem.credit.service.CreditService;
 import com.example.labequipmentborrowingsystem.user.service.UserService;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -13,9 +14,17 @@ import java.util.Map;
 public class AdminUserController {
 
     private final UserService userService;
+    private final CreditService creditService;
 
-    public AdminUserController(UserService userService) {
+    public AdminUserController(UserService userService, CreditService creditService) {
         this.userService = userService;
+        this.creditService = creditService;
+    }
+
+    @GetMapping("/{id}/credit")
+    @PreAuthorize("hasAuthority('user:manage')")
+    public R<Map<String, Object>> userCreditRecords(@PathVariable Long id) {
+        return R.ok(creditService.getCreditRecords(id));
     }
 
     @GetMapping

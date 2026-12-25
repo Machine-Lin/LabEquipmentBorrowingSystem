@@ -1,5 +1,8 @@
 <template>
   <div class="login-page">
+    <div class="light-sweep light-sweep--1"></div>
+    <div class="light-sweep light-sweep--2"></div>
+    <div class="light-sweep light-sweep--3"></div>
     <div class="login-card">
       <div class="login-header">
         <el-icon :size="36" color="#34775b"><School /></el-icon>
@@ -89,6 +92,8 @@ async function handleLogin() {
 
 <style scoped>
 .login-page {
+  position: relative;
+  overflow: hidden;
   min-height: 100vh;
   display: flex;
   align-items: center;
@@ -96,12 +101,75 @@ async function handleLogin() {
   background: #f6f7f6;
 }
 
+/* 多道斜向追光：从不同角度、不同周期周期性扫过全页 */
+.light-sweep {
+  position: absolute;
+  top: -30%;
+  bottom: -30%;
+  left: -70%;
+  width: 42%;
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgba(52, 119, 91, 0.05) 30%,
+    rgba(52, 119, 91, 0.16) 50%,
+    rgba(52, 119, 91, 0.05) 70%,
+    transparent 100%
+  );
+  filter: blur(2px);
+  pointer-events: none;
+}
+
+.light-sweep--1 {
+  transform: skewX(-16deg);
+  animation: light-sweep 7s ease-in-out infinite;
+}
+
+.light-sweep--2 {
+  transform: skewX(24deg);
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgba(52, 119, 91, 0.04) 30%,
+    rgba(52, 119, 91, 0.12) 50%,
+    rgba(52, 119, 91, 0.04) 70%,
+    transparent 100%
+  );
+  animation: light-sweep 9.5s ease-in-out infinite reverse;
+}
+
+.light-sweep--3 {
+  transform: skewX(-40deg);
+  width: 48%;
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgba(52, 119, 91, 0.04) 30%,
+    rgba(52, 119, 91, 0.14) 50%,
+    rgba(52, 119, 91, 0.04) 70%,
+    transparent 100%
+  );
+  animation: light-sweep 12s ease-in-out infinite;
+}
+
+@keyframes light-sweep {
+  0% {
+    left: -70%;
+  }
+  100% {
+    left: 130%;
+  }
+}
+
 .login-card {
+  position: relative;
+  z-index: 1;
   width: 420px;
   background: #fff;
   border: 1px solid #e2e6e4;
   border-radius: 8px;
   padding: 40px;
+  box-shadow: 0 12px 40px rgba(32, 37, 34, 0.08);
 }
 
 .login-header {

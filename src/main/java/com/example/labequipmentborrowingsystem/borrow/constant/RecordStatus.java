@@ -11,6 +11,10 @@ public final class RecordStatus {
     public static final String VERIFY_DAMAGE = "DAMAGE";
     public static final String VERIFY_LOST = "LOST";
 
+    /** 验核来源：URGENT_AI 急用申请 AI 自动归还借出；MANUAL 人工验核 */
+    public static final String VERIFY_SOURCE_URGENT_AI = "URGENT_AI";
+    public static final String VERIFY_SOURCE_MANUAL = "MANUAL";
+
     private RecordStatus() {
     }
 }

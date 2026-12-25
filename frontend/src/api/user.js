@@ -6,6 +6,7 @@ export const createUser = (data) => request.post('/admin/users', data)
 export const updateUser = (id, data) => request.put(`/admin/users/${id}`, data)
 export const updateUserStatus = (id, status) => request.put(`/admin/users/${id}/status`, { status })
 export const assignUserRoles = (id, roleIds) => request.put(`/admin/users/${id}/roles`, { roleIds })
+export const getUserCredit = (id) => request.get(`/admin/users/${id}/credit`)
 
 export const getRoleList = () => request.get('/admin/roles')
 export const createRole = (data) => request.post('/admin/roles', data)

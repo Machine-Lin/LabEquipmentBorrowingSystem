@@ -44,22 +44,19 @@ public class StatisticsService {
     private final ReturnRecordRepository returnRecordRepository;
     private final OperationLogRepository operationLogRepository;
     private final EquipmentService equipmentService;
-    private final PortalDashboardService portalDashboardService;
 
     public StatisticsService(EquipmentRepository equipmentRepository,
                              BorrowRecordRepository borrowRecordRepository,
                              BorrowApplicationRepository borrowApplicationRepository,
                              ReturnRecordRepository returnRecordRepository,
                              OperationLogRepository operationLogRepository,
-                             EquipmentService equipmentService,
-                             PortalDashboardService portalDashboardService) {
+                             EquipmentService equipmentService) {
         this.equipmentRepository = equipmentRepository;
         this.borrowRecordRepository = borrowRecordRepository;
         this.borrowApplicationRepository = borrowApplicationRepository;
         this.returnRecordRepository = returnRecordRepository;
         this.operationLogRepository = operationLogRepository;
         this.equipmentService = equipmentService;
-        this.portalDashboardService = portalDashboardService;
     }
 
     /** 统计概览（#52） */
@@ -261,9 +258,6 @@ public class StatisticsService {
         result.put("todo", todo);
         result.put("summary", summary);
         result.put("recentLogs", recentLogs);
-        // 与用户端首页一致的数据看板：近期借用人数曲线 + 热门设备榜（全局统计）
-        result.put("borrowTrend", portalDashboardService.borrowTrend());
-        result.put("hotEquipment", portalDashboardService.hotEquipment());
         return result;
     }
 

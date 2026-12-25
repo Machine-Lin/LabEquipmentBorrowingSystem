@@ -25,6 +25,12 @@ public class ReturnRecord {
     @Column(name = "return_time", nullable = false)
     private LocalDateTime returnTime;
 
+    @Column(name = "return_condition", length = 32)
+    private String returnCondition;
+
+    @Column(name = "return_condition_desc", length = 500)
+    private String returnConditionDesc;
+
     @Column(name = "verify_user_id")
     private Long verifyUserId;
 

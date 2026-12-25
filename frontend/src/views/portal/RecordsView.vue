@@ -88,6 +88,23 @@
             value-format="YYYY-MM-DD HH:mm:ss"
           />
         </el-form-item>
+        <el-form-item label="归还状态">
+          <el-radio-group v-model="returnCondition">
+            <el-radio value="OK">完好</el-radio>
+            <el-radio value="DAMAGE">有破损</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item v-if="returnCondition === 'DAMAGE'" label="破损描述">
+          <el-input
+            v-model="returnConditionDesc"
+            type="textarea"
+            :rows="3"
+            placeholder="请如实描述设备破损情况"
+          />
+        </el-form-item>
+        <div class="return-tip">
+          请如实填写归还状态，该声明将纳入信用分评定；若与管理员验核结果不符，将扣除信用分。
+        </div>
       </el-form>
       <template #footer>
         <el-button @click="returnVisible = false">取消</el-button>
@@ -168,16 +185,27 @@ async function openDetail(row) {
 const returnVisible = ref(false)
 const returning = ref(false)
 const returnTime = ref('')
+const returnCondition = ref('OK')
+const returnConditionDesc = ref('')
 const currentRecord = ref(null)
 
 function openReturn(row) {
   currentRecord.value = row
   returnTime.value = ''
+  returnCondition.value = 'OK'
+  returnConditionDesc.value = ''
   returnVisible.value = true
 }
 
 async function submitReturn() {
-  const payload = {}
+  if (returnCondition.value === 'DAMAGE' && !returnConditionDesc.value.trim()) {
+    ElMessage.warning('请填写破损描述')
+    return
+  }
+  const payload = { returnCondition: returnCondition.value }
+  if (returnCondition.value === 'DAMAGE') {
+    payload.returnConditionDesc = returnConditionDesc.value.trim()
+  }
   if (returnTime.value) {
     payload.returnTime = returnTime.value
   }
@@ -217,5 +245,13 @@ async function submitReturn() {
   align-items: center;
   gap: 8px;
   white-space: nowrap;
+}
+
+/* 归还登记：诚实声明提示 */
+.return-tip {
+  font-size: 12px;
+  color: #e6a23c;
+  line-height: 1.5;
+  padding-left: 90px;
 }
 </style>

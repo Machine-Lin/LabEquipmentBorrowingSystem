@@ -44,26 +44,24 @@
         </el-table-column>
         <el-table-column label="操作" width="230" fixed="right">
           <template #default="{ row }">
-            <div class="action-cell">
-              <el-button size="small" @click="openEdit(row)">编辑</el-button>
-              <el-button
-                v-if="row.status === 'IN_STOCK'"
-                size="small"
-                type="warning"
-                @click="openRepair(row)"
-              >
-                报修
-              </el-button>
-              <el-dropdown size="small" @command="(cmd) => handleDelete(row, cmd)">
-                <el-button size="small" type="danger" plain>删除<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
-                <template #dropdown>
-                  <el-dropdown-menu>
-                    <el-dropdown-item command="delete">删除</el-dropdown-item>
-                    <el-dropdown-item command="scrap">报废</el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
-            </div>
+            <el-button size="small" @click="openEdit(row)">编辑</el-button>
+            <el-button
+              v-if="row.status === 'IN_STOCK'"
+              size="small"
+              type="warning"
+              @click="openRepair(row)"
+            >
+              报修
+            </el-button>
+            <el-dropdown size="small" @command="(cmd) => handleDelete(row, cmd)" style="margin-left: 8px">
+              <el-button size="small" type="danger" plain>删除<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="delete">删除</el-dropdown-item>
+                  <el-dropdown-item command="scrap">报废</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -418,13 +416,5 @@ async function submitRepair() {
 .pagination {
   margin-top: 16px;
   justify-content: flex-end;
-}
-.action-cell {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.action-cell :deep(.el-button + .el-button) {
-  margin-left: 0;
 }
 </style>

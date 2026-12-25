@@ -69,10 +69,27 @@
         <el-descriptions-item label="借出时间">{{ detail.borrowedTime }}</el-descriptions-item>
         <el-descriptions-item label="应还时间">{{ detail.expectReturnTime }}</el-descriptions-item>
         <el-descriptions-item label="登记归还">{{ detail.actualReturnTime || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="用户归还声明">
+          <template v-if="detail.returnCondition === 'DAMAGE'">
+            <el-tag type="warning" size="small">有破损</el-tag>
+          </template>
+          <template v-else-if="detail.returnCondition === 'OK'">
+            <el-tag type="success" size="small">完好</el-tag>
+          </template>
+          <template v-else>-</template>
+        </el-descriptions-item>
+        <el-descriptions-item v-if="detail.returnCondition === 'DAMAGE'" label="破损描述" :span="2">
+          {{ detail.returnConditionDesc || '-' }}
+        </el-descriptions-item>
         <el-descriptions-item v-if="detail.approveTime" label="审批通过时间">{{ detail.approveTime }}</el-descriptions-item>
         <el-descriptions-item v-if="detail.approveSource" label="审批来源">
           <el-tag v-if="detail.approveSource === 'AI'" type="primary" effect="plain" size="small">AI 审批</el-tag>
           <span v-else>人工审批</span>
+        </el-descriptions-item>
+        <el-descriptions-item v-if="detail.verifySource" label="验核来源">
+          <el-tag v-if="detail.verifySource === 'URGENT_AI'" type="warning" effect="dark" size="small">急用申请 AI 自动归还借出</el-tag>
+          <el-tag v-else-if="detail.verifySource === 'MANUAL'" type="info" effect="plain" size="small">人工验核</el-tag>
+          <span v-else>{{ detail.verifySource }}</span>
         </el-descriptions-item>
         <el-descriptions-item label="当前状态">
           <el-tag :type="statusType(RECORD_STATUS, detail.status)" size="small">
@@ -84,6 +101,25 @@
         </el-descriptions-item>
         <el-descriptions-item v-if="detail.verifyRemark" label="验核信息" :span="2">{{ detail.verifyRemark }}</el-descriptions-item>
       </el-descriptions>
+
+      <!-- 信用分扣分记录 -->
+      <div v-if="detail && detail.creditDeductions && detail.creditDeductions.length" class="deduction-block">
+        <div class="deduction-title">信用分扣分记录</div>
+        <el-table :data="detail.creditDeductions" size="small" border>
+          <el-table-column label="扣分类型" width="130">
+            <template #default="{ row }">
+              <el-tag :type="DEDUCTION_TYPE[row.deductionType]?.type || 'info'" size="small">
+                {{ DEDUCTION_TYPE[row.deductionType]?.label || row.deductionType }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="扣分" width="70" align="center">
+            <template #default="{ row }">-{{ row.deductionScore }}</template>
+          </el-table-column>
+          <el-table-column prop="reason" label="原因" min-width="160" show-overflow-tooltip />
+          <el-table-column prop="createTime" label="时间" width="160" />
+        </el-table>
+      </div>
 
       <el-form v-if="detail && detail.status === 'RETURN_VERIFY_PENDING'" label-width="100px">
         <el-form-item label="验核方式">
@@ -149,6 +185,13 @@ import { getAdminRecords, verifyReturn, abnormalReturn } from '@/api/record'
 import { getLogPage } from '@/api/system'
 import { RECORD_STATUS, OPERATION_TYPE, statusLabel, statusType } from '@/constants/status'
 import { cleanParams } from '@/utils'
+
+// 信用分扣分类型
+const DEDUCTION_TYPE = {
+  MISMATCH: { label: '失信·声明不符', type: 'warning' },
+  DAMAGE: { label: '设备损坏', type: 'danger' },
+  LOST: { label: '设备丢失', type: 'danger' }
+}
 
 const loading = ref(false)
 const list = ref([])
@@ -245,5 +288,14 @@ async function openLogs() {
   font-size: 12px;
   color: #777f7b;
   margin-left: 8px;
+}
+.deduction-block {
+  margin-bottom: 16px;
+}
+.deduction-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+  margin-bottom: 8px;
 }
 </style>
